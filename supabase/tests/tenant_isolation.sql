@@ -1,0 +1,192 @@
+-- Tenant isolation tests. Runs inside one transaction and ROLLS BACK, so it is safe to run
+-- against any database that has the migrations applied (local, CI, or a staging project).
+-- Any failed check raises an exception and stops the script with a non-zero exit.
+--
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/tenant_isolation.sql
+
+begin;
+
+create schema nx_test;
+
+create function nx_test.as_user(u uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+create function nx_test.as_postgres() returns void language plpgsql as $$
+begin
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+
+create function nx_test.expect_error(sql text, label text) returns void language plpgsql as $$
+begin
+  begin
+    execute sql;
+  exception when others then
+    return;
+  end;
+  raise exception 'FAIL: % (statement succeeded but should have been refused)', label;
+end $$;
+
+create function nx_test.expect_count(sql text, expected bigint, label text) returns void language plpgsql as $$
+declare n bigint;
+begin
+  execute 'select count(*) from (' || sql || ') q' into n;
+  if n <> expected then
+    raise exception 'FAIL: % (expected % rows, got %)', label, expected, n;
+  end if;
+end $$;
+
+grant usage on schema nx_test to authenticated, anon;
+grant execute on all functions in schema nx_test to authenticated, anon;
+
+-- Fixture users ------------------------------------------------------------
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'admin@nexora.test'),
+  ('00000000-0000-0000-0000-0000000000a1', 'owner-a@nexora.test'),
+  ('00000000-0000-0000-0000-0000000000a2', 'staff-a@nexora.test'),
+  ('00000000-0000-0000-0000-0000000000b1', 'owner-b@nexora.test');
+update public.profiles set is_platform_admin = true where id = '00000000-0000-0000-0000-00000000000a';
+
+-- Admin creates two businesses and invites owners -----------------------------
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+create temp table t_ids as
+  select (public.admin_create_tenant('Acme Lawn', 'acme-lawn')).id as a,
+         (public.admin_create_tenant('Bright Detail', 'bright-detail')).id as b;
+select public.create_invitation((select a from t_ids), 'owner-a@nexora.test', 'owner', repeat('a', 64));
+select public.create_invitation((select b from t_ids), 'owner-b@nexora.test', 'owner', repeat('b', 64));
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.accept_invitation(repeat('a', 64));
+select public.create_invitation((select a from t_ids), 'staff-a@nexora.test', 'staff', repeat('c', 64));
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select public.accept_invitation(repeat('b', 64));
+select nx_test.expect_error($$select public.accept_invitation(repeat('c', 64))$$,
+  'B cannot accept an invitation addressed to someone else');
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select public.accept_invitation(repeat('c', 64));
+
+-- Owner B: sees only tenant B ------------------------------------------------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from public.tenants', 1, 'B sees exactly one tenant');
+select nx_test.expect_count(format('select * from public.tenants where id = %L', (select a from t_ids)), 0,
+  'B cannot read tenant A');
+select nx_test.expect_count(format('select * from public.business_profiles where tenant_id = %L', (select a from t_ids)), 0,
+  'B cannot read A business profile');
+select nx_test.expect_count(format('select * from public.tenant_members where tenant_id = %L', (select a from t_ids)), 0,
+  'B cannot read A members');
+select nx_test.expect_count(format('select * from public.invitations where tenant_id = %L', (select a from t_ids)), 0,
+  'B cannot read A invitations');
+select nx_test.expect_count(format('select * from public.audit_log where tenant_id = %L', (select a from t_ids)), 0,
+  'B cannot read A audit log');
+select nx_test.expect_count($$select * from public.profiles where email like '%-a@nexora.test'$$, 0,
+  'B cannot read profiles of A people');
+select nx_test.expect_count('select * from public.admin_impersonations', 0, 'B cannot read impersonations');
+
+-- B cannot change A's data (updates silently match zero rows under RLS) ------------
+update public.tenants set name = 'pwned' where id = (select a from t_ids);
+update public.business_profiles set phone = 'pwned' where tenant_id = (select a from t_ids);
+
+select nx_test.expect_error(format($$insert into public.tenant_members (tenant_id, user_id, role) values (%L, %L, 'owner')$$,
+  (select a from t_ids), '00000000-0000-0000-0000-0000000000b1'), 'B cannot add self to A');
+select nx_test.expect_error(format($$insert into public.tenants (name, slug) values ('x', 'x')$$), 'B cannot insert tenants directly');
+select nx_test.expect_error(format($$delete from public.tenants where id = %L$$, (select a from t_ids)), 'B cannot delete tenants');
+select nx_test.expect_error(format($$update public.tenants set status = 'active' where id = %L$$, (select b from t_ids)),
+  'Owner cannot change own tenant status');
+select nx_test.expect_error($$update public.profiles set is_platform_admin = true where id = auth.uid()$$,
+  'User cannot make self platform admin');
+select nx_test.expect_error(format($$select public.create_invitation(%L, 'x@nexora.test', 'owner', repeat('d', 64))$$,
+  (select a from t_ids)), 'B cannot invite into A');
+select nx_test.expect_error(format($$select public.set_member_role(%L, %L, 'viewer')$$,
+  (select a from t_ids), '00000000-0000-0000-0000-0000000000a2'), 'B cannot change A roles');
+select nx_test.expect_error(format($$select public.remove_member(%L, %L)$$,
+  (select a from t_ids), '00000000-0000-0000-0000-0000000000a2'), 'B cannot remove A members');
+select nx_test.expect_error(format($$select public.admin_create_tenant('x', 'x-co')$$), 'B cannot create tenants');
+select nx_test.expect_error(format($$select public.admin_set_tenant_status(%L, 'suspended')$$, (select a from t_ids)),
+  'B cannot suspend A');
+select nx_test.expect_error(format($$select public.start_impersonation(%L, 'curious')$$, (select a from t_ids)),
+  'B cannot impersonate');
+select nx_test.expect_error(format($$select public.record_audit_event(%L, 'data.export')$$, (select a from t_ids)),
+  'B cannot write audit entries for A');
+
+select nx_test.as_postgres();
+do $$ begin
+  if exists (select 1 from public.tenants where name = 'pwned') then raise exception 'FAIL: B renamed A'; end if;
+  if exists (select 1 from public.business_profiles where phone = 'pwned') then raise exception 'FAIL: B edited A profile'; end if;
+end $$;
+
+-- Staff in A: can read A, cannot manage A --------------------------------------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_count('select * from public.tenants', 1, 'Staff A sees tenant A');
+select nx_test.expect_count('select * from public.invitations', 0, 'Staff cannot read invitations');
+select nx_test.expect_error(format($$select public.create_invitation(%L, 'y@nexora.test', 'staff', repeat('e', 64))$$,
+  (select a from t_ids)), 'Staff cannot invite');
+update public.business_profiles set phone = 'staff-edit' where tenant_id = (select a from t_ids);
+select nx_test.as_postgres();
+do $$ begin
+  if exists (select 1 from public.business_profiles where phone = 'staff-edit') then
+    raise exception 'FAIL: staff edited business profile'; end if;
+end $$;
+
+-- Owner A: can manage A; last owner cannot be removed ------------------------------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+update public.business_profiles set phone = '208-555-0100' where tenant_id = (select a from t_ids);
+select nx_test.expect_count($$select * from public.business_profiles where phone = '208-555-0100'$$, 1, 'Owner A edits A profile');
+select nx_test.expect_error(format($$select public.remove_member(%L, %L)$$,
+  (select a from t_ids), '00000000-0000-0000-0000-0000000000a1'), 'Last owner cannot be removed');
+
+-- Suspended tenant becomes read-only for its members ------------------------------
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.admin_set_tenant_status((select a from t_ids), 'suspended', 'test');
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+update public.business_profiles set phone = 'while-suspended' where tenant_id = (select a from t_ids);
+select nx_test.expect_count('select * from public.tenants', 1, 'Suspended owner can still read');
+select nx_test.as_postgres();
+do $$ begin
+  if exists (select 1 from public.business_profiles where phone = 'while-suspended') then
+    raise exception 'FAIL: suspended tenant was writable'; end if;
+end $$;
+
+-- Platform admin: sees everything, impersonation is audited ---------------------------
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+select nx_test.expect_count('select * from public.tenants', 2, 'Admin sees all tenants');
+select public.start_impersonation((select b from t_ids), 'support request');
+select nx_test.as_postgres();
+select nx_test.expect_count($$select * from public.audit_log where action = 'impersonation.started'$$, 1, 'Impersonation is audited');
+
+-- Anonymous visitors see nothing ------------------------------------------------
+set local role anon;
+select nx_test.expect_error('select * from public.tenants', 'anon cannot read tenants');
+select nx_test.expect_error('select * from public.profiles', 'anon cannot read profiles');
+select nx_test.expect_error($$select public.admin_create_tenant('x', 'y')$$, 'anon cannot call admin functions');
+reset role;
+
+-- Every public table has RLS forced on ------------------------------------------
+do $$
+declare r record;
+begin
+  for r in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r'
+             and (not c.relrowsecurity or not c.relforcerowsecurity) loop
+    raise exception 'FAIL: table public.% does not have RLS enabled and forced', r.relname;
+  end loop;
+end $$;
+
+-- Every public table except the platform-level ones carries tenant_id -------------
+do $$
+declare r record;
+begin
+  for r in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r'
+             and c.relname not in ('tenants', 'profiles', 'plans', 'stripe_events')
+             and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped) loop
+    raise exception 'FAIL: table public.% has no tenant_id column', r.relname;
+  end loop;
+end $$;
+
+select 'ALL TENANT ISOLATION CHECKS PASSED' as result;
+rollback;

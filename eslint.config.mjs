@@ -5,6 +5,20 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Security: the service-role Supabase client bypasses Row Level Security. Only server
+  // integrations and jobs (webhooks, queues) may import it; pages, components and actions may not.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/server/integrations/**", "src/server/jobs/**", "src/app/api/webhooks/**", "src/server/auth/invite-signup.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [{ name: "@/server/db/admin", message: "The service-role client bypasses RLS. Use createUserClient(), or move this code to src/server/jobs or src/server/integrations." }],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
