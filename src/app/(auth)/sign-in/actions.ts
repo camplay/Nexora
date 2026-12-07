@@ -47,5 +47,5 @@ export async function sendMagicLink(_: AuthFormState, form: FormData): Promise<A
   if (error && !/signups not allowed|user not found/i.test(error.message)) {
     return { error: "We couldn't send the link right now. Please try again in a minute." };
   }
-  return { message: "Check your email for a sign-in link." };
+  return { message: "Check your email for a sign-in link, and open it in this same browser." };
 }

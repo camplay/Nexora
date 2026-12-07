@@ -19,7 +19,7 @@ Every business is a **tenant**. Isolation is enforced twice, so a bug in one lay
 - `src/server/auth/tenant.ts` resolves the tenant from the URL slug, then checks the signed-in user's membership. Unknown or forbidden tenants return 404, so other businesses' existence isn't revealed.
 - Server Actions take the tenant from that server-side context. Any tenant id in a form body is ignored.
 - All input is validated with Zod (`src/lib/validation.ts`).
-- Queries use `createUserClient()`, which acts as the user, so RLS applies. The service-role client (`src/server/db/admin.ts`) bypasses RLS; ESLint blocks importing it outside `src/server/jobs`, `src/server/integrations` and `src/app/api/webhooks`.
+- Queries use `createUserClient()`, which acts as the user, so RLS applies. The service-role client (`src/server/db/admin.ts`) bypasses RLS; ESLint blocks importing it outside `src/server/jobs`, `src/server/integrations`, `src/app/api/webhooks` and `src/server/auth/invite-signup.ts`.
 - Database error text is never shown to users (`friendlyDbError`).
 
 ## Platform admin and impersonation
@@ -31,6 +31,7 @@ Every business is a **tenant**. Isolation is enforced twice, so a bug in one lay
 
 - The server generates a 32-byte random token; only its SHA-256 hash is stored. Links expire after 7 days, work once, and only for the invited email address.
 - New accounts can only be created from an invitation page. The sign-in page never creates users.
+- On the invitation page a new person chooses a password. The server checks the token with the service-role client (`src/server/auth/invite-signup.ts`, the only non-integration file allowed to use it), creates a confirmed account for the email stored on the invitation (never an email from the browser), signs them in, then joins them through `accept_invitation()` as that user. No email link is involved, so it works across browsers and isn't affected by email rate limits.
 
 ## Tests
 

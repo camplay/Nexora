@@ -9,7 +9,7 @@ const eslintConfig = defineConfig([
   // integrations and jobs (webhooks, queues) may import it; pages, components and actions may not.
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/server/integrations/**", "src/server/jobs/**", "src/app/api/webhooks/**"],
+    ignores: ["src/server/integrations/**", "src/server/jobs/**", "src/app/api/webhooks/**", "src/server/auth/invite-signup.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

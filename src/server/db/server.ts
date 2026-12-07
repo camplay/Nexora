@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { publicEnv } from "@/env";
 
 /**
@@ -9,6 +10,9 @@ import { publicEnv } from "@/env";
  */
 export async function createUserClient() {
   const cookieStore = await cookies();
+  // supabase-js reads the clock (token expiry). Tell Next.js this is request-time work so
+  // it is never evaluated while prerendering (Cache Components).
+  await io();
   return createServerClient(publicEnv.NEXT_PUBLIC_SUPABASE_URL, publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
     cookies: {
       getAll: () => cookieStore.getAll(),
