@@ -59,10 +59,13 @@ export function UserMenu({ user, iconOnly }: { user: ShellUser; iconOnly?: boole
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        {/* Enabled once Supabase Auth lands (Phase 1). */}
-        <DropdownMenuItem disabled>
-          <LogOut /> Sign out
-        </DropdownMenuItem>
+        <form action="/auth/sign-out" method="post">
+          <DropdownMenuItem asChild>
+            <button type="submit" className="w-full">
+              <LogOut /> Sign out
+            </button>
+          </DropdownMenuItem>
+        </form>
       </DropdownMenuContent>
     </DropdownMenu>
   );
