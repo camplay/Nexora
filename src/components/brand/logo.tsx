@@ -3,15 +3,17 @@ import { cn } from "@/lib/utils";
 /**
  * NEXORA brand marks.
  *
- * The symbol is a single forward path: a rising stem, a connecting diagonal and
- * a teal stroke that climbs past the starting height. It reads as an "N", as
- * connected points and as progress. Geometry lives on a 48-unit grid and is
- * mirrored by the static files in /public/brand (generated from the same paths).
+ * The symbol is a solid geometric N: a vertical stem and a connecting diagonal
+ * in navy, and a forward-leaning teal stroke that rises above the stem. It
+ * reads as an N, as a path moving forward, and as growth. Geometry lives on a
+ * 48-unit grid and matches the static files in /public/brand.
  */
 
-const MARK_STEM = "M11 37V13l18 20";
-const MARK_RISE = "M29 33l8-22";
-const WORDMARK = "M4.62 0L1.76 0L1.76-15.62L5.10-15.62L11.84-3.87L11.84-15.62L14.70-15.62L14.70 0L11.26 0L4.62-11.42L4.62 0ZM30.89 0L20.20 0L20.20-15.62L30.71-15.62L30.71-13.13L23.06-13.13L23.06-9.06L30.45-9.06L30.45-6.60L23.06-6.60L23.06-2.49L30.89-2.49L30.89 0ZM37.55 0L34.23 0L39.49-7.83L34.28-15.62L37.62-15.62L41.25-10.01L44.79-15.62L48.11-15.62L42.92-7.88L48.18 0L44.86 0L41.21-5.70L37.55 0ZM58.83 0.35L58.83 0.35Q56.52 0.35 54.85-0.64Q53.17-1.63 52.28-3.44Q51.39-5.26 51.39-7.79L51.39-7.79Q51.39-10.32 52.28-12.15Q53.17-13.99 54.85-14.98Q56.52-15.97 58.83-15.97L58.83-15.97Q61.16-15.97 62.83-14.98Q64.50-13.99 65.39-12.15Q66.29-10.32 66.29-7.79L66.29-7.79Q66.29-5.26 65.39-3.44Q64.50-1.63 62.83-0.64Q61.16 0.35 58.83 0.35ZM58.83-2.13L58.83-2.13Q60.96-2.13 62.15-3.62Q63.34-5.10 63.34-7.79L63.34-7.79Q63.34-10.47 62.15-11.98Q60.96-13.49 58.83-13.49L58.83-13.49Q56.74-13.49 55.54-11.98Q54.34-10.47 54.34-7.79L54.34-7.79Q54.34-5.10 55.54-3.62Q56.74-2.13 58.83-2.13ZM73.83 0L70.97 0L70.97-15.62L77.51-15.62Q79.20-15.62 80.43-15.05Q81.66-14.48 82.35-13.42Q83.03-12.36 83.03-10.93L83.03-10.93Q83.03-9.53 82.25-8.55Q81.47-7.57 80.32-7.22L80.32-7.22Q82.57-6.89 82.76-4.51L82.76-4.51L83.16 0L80.26 0L79.93-4.09Q79.86-5.04 79.33-5.47Q78.80-5.90 77.57-5.90L77.57-5.90L73.83-5.90L73.83 0ZM73.83-13.13L73.83-8.40L77.33-8.40Q78.61-8.40 79.34-9.01Q80.08-9.61 80.08-10.76L80.08-10.76Q80.08-11.90 79.33-12.52Q78.58-13.13 77.20-13.13L77.20-13.13L73.83-13.13ZM89.76 0L86.77 0L92.40-15.62L95.90-15.62L101.53 0L98.54 0L97.24-3.70L91.06-3.70L89.76 0ZM94.16-12.74L91.89-6.14L96.40-6.14L94.16-12.74Z";
+const MARK_BASE = "M9 10h6.5L33 36.5V38h-6.5L15.5 21.3V38H9z";
+const MARK_RISE = "M28.6 38h6.2L41.4 8h-6.2z";
+/** Centers the mark (bbox 9–41.4 × 8–38) in a 48 box. */
+const MARK_CENTER = "translate(24 24) translate(-25.2 -23)";
+const WORDMARK = "M5.67 0L2.16 0L2.16-19.17L6.26-19.17L14.53-4.75L14.53-19.17L18.04-19.17L18.04 0L13.82 0L5.67-14.01L5.67 0ZM37.10 0L23.98 0L23.98-19.17L36.88-19.17L36.88-16.12L27.49-16.12L27.49-11.12L36.56-11.12L36.56-8.10L27.49-8.10L27.49-3.05L37.10-3.05L37.10 0ZM44.47 0L40.39 0L46.85-9.61L40.45-19.17L44.55-19.17L49.01-12.29L53.35-19.17L57.43-19.17L51.06-9.67L57.51 0L53.43 0L48.95-6.99L44.47 0ZM69.77 0.43L69.77 0.43Q66.93 0.43 64.88-0.78Q62.83-2.00 61.74-4.23Q60.64-6.45 60.64-9.56L60.64-9.56Q60.64-12.66 61.74-14.92Q62.83-17.17 64.88-18.39Q66.93-19.60 69.77-19.60L69.77-19.60Q72.63-19.60 74.68-18.39Q76.73-17.17 77.83-14.92Q78.92-12.66 78.92-9.56L78.92-9.56Q78.92-6.45 77.83-4.23Q76.73-2.00 74.68-0.78Q72.63 0.43 69.77 0.43ZM69.77-2.62L69.77-2.62Q72.39-2.62 73.85-4.44Q75.30-6.26 75.30-9.56L75.30-9.56Q75.30-12.85 73.85-14.70Q72.39-16.55 69.77-16.55L69.77-16.55Q67.20-16.55 65.73-14.70Q64.26-12.85 64.26-9.56L64.26-9.56Q64.26-6.26 65.73-4.44Q67.20-2.62 69.77-2.62ZM87.37 0L83.86 0L83.86-19.17L91.88-19.17Q93.96-19.17 95.47-18.47Q96.98-17.77 97.82-16.47Q98.66-15.17 98.66-13.42L98.66-13.42Q98.66-11.69 97.70-10.49Q96.74-9.29 95.34-8.86L95.34-8.86Q98.09-8.45 98.33-5.54L98.33-5.54L98.82 0L95.26 0L94.85-5.02Q94.77-6.18 94.12-6.71Q93.47-7.24 91.96-7.24L91.96-7.24L87.37-7.24L87.37 0ZM87.37-16.12L87.37-10.31L91.67-10.31Q93.23-10.31 94.14-11.06Q95.04-11.80 95.04-13.20L95.04-13.20Q95.04-14.61 94.12-15.36Q93.20-16.12 91.50-16.12L91.50-16.12L87.37-16.12ZM106.11 0L102.44 0L109.35-19.17L113.64-19.17L120.56 0L116.88 0L115.29-4.54L107.70-4.54L106.11 0ZM111.51-15.63L108.73-7.53L114.26-7.53L111.51-15.63Z";
 
 type Tone = "brand" | "mono";
 
@@ -24,14 +26,8 @@ interface MarkProps extends React.SVGProps<SVGSVGElement> {
 function MarkPaths({ tone }: { tone: Tone }) {
   return (
     <>
-      <path d={MARK_STEM} stroke="currentColor" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <path
-        d={MARK_RISE}
-        stroke={tone === "brand" ? "var(--brand-teal)" : "currentColor"}
-        strokeWidth={5}
-        strokeLinecap="round"
-        fill="none"
-      />
+      <path d={MARK_BASE} fill="currentColor" />
+      <path d={MARK_RISE} fill={tone === "brand" ? "var(--brand-teal)" : "currentColor"} />
     </>
   );
 }
@@ -40,7 +36,9 @@ function MarkPaths({ tone }: { tone: Tone }) {
 export function NexoraMark({ tone = "brand", title = "Nexora", className, ...props }: MarkProps) {
   return (
     <svg viewBox="0 0 48 48" role="img" aria-label={title} className={cn("shrink-0", className)} {...props}>
-      <MarkPaths tone={tone} />
+      <g transform={MARK_CENTER}>
+        <MarkPaths tone={tone} />
+      </g>
     </svg>
   );
 }
@@ -48,9 +46,9 @@ export function NexoraMark({ tone = "brand", title = "Nexora", className, ...pro
 /** Primary horizontal lockup: symbol + NEXORA wordmark. Size with a height class (e.g. h-7). */
 export function NexoraLogo({ tone = "brand", title = "Nexora", className, ...props }: MarkProps) {
   return (
-    <svg viewBox="0 0 157 48" role="img" aria-label={title} className={cn("h-7 w-auto shrink-0", className)} {...props}>
+    <svg viewBox="0 0 181 48" role="img" aria-label={title} className={cn("h-7 w-auto shrink-0", className)} {...props}>
       <MarkPaths tone={tone} />
-      <path transform="translate(49 31.81)" d={WORDMARK} fill="currentColor" />
+      <path transform="translate(50.4 33.59)" d={WORDMARK} fill="currentColor" />
     </svg>
   );
 }
@@ -60,9 +58,9 @@ export function NexoraAppIcon({ className, title = "Nexora", ...props }: Omit<Ma
   return (
     <svg viewBox="0 0 48 48" role="img" aria-label={title} className={cn("shrink-0", className)} {...props}>
       <rect width="48" height="48" rx="11" fill="var(--brand-navy)" />
-      <g transform="translate(24 24) scale(.74) translate(-24 -24)" color="var(--brand-cloud)">
-        <path d={MARK_STEM} stroke="currentColor" strokeWidth={5.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <path d={MARK_RISE} stroke="var(--brand-teal)" strokeWidth={5.6} strokeLinecap="round" fill="none" />
+      <g transform="translate(24 24) scale(.66) translate(-25.2 -23)">
+        <path d={MARK_BASE} fill="var(--brand-cloud)" />
+        <path d={MARK_RISE} fill="var(--brand-teal)" />
       </g>
     </svg>
   );

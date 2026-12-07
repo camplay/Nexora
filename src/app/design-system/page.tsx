@@ -92,7 +92,7 @@ export default function DesignSystemPage() {
         <Section
           id="logo"
           title="Logo"
-          description="One forward path: a rising stem, a connecting diagonal and a teal stroke that climbs past where it started. It reads as an N, as connected points, and as progress."
+          description="A solid geometric N: a stem and diagonal in navy, and a forward-leaning teal stroke that rises above where it started. It reads as an N, as a path moving forward, and as growth."
         >
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex h-56 items-center justify-center rounded-xl border bg-white">
@@ -130,9 +130,9 @@ export default function DesignSystemPage() {
             ))}
           </div>
           <ul className="mt-6 grid gap-2 text-label text-muted-foreground sm:grid-cols-2">
-            <li>Clear space: the height of the teal stroke&apos;s cap (¼ of the symbol) on every side.</li>
+            <li>Clear space: the width of the teal stroke (⅛ of the symbol height) on every side.</li>
             <li>Minimum size: symbol 16px, horizontal logo 88px wide.</li>
-            <li>Wordmark: Geist SemiBold, tracked +9%, outlined to paths.</li>
+            <li>Wordmark: Geist SemiBold, tracked +6%, outlined to paths.</li>
             <li>Teal appears only in the rising stroke. One-color versions drop it.</li>
           </ul>
         </Section>
