@@ -33,7 +33,7 @@ export default async function TenantDetailPage({ params, searchParams }: {
       />
       {sp.impersonate === "required" && (
         <p role="status" className="mb-6 rounded-md border border-warning/30 bg-warning-subtle px-4 py-3 text-label text-warning">
-          To open this business's dashboard, start audited admin access below.
+          To open this business&apos;s dashboard, start audited admin access below.
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
@@ -49,7 +49,7 @@ export default async function TenantDetailPage({ params, searchParams }: {
           <Card>
             <CardHeader>
               <CardTitle>Team</CardTitle>
-              <CardDescription>People who can sign in to this business's dashboard.</CardDescription>
+              <CardDescription>People who can sign in to this business&apos;s dashboard.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-6">
               {members.length === 0 ? (
@@ -92,7 +92,7 @@ export default async function TenantDetailPage({ params, searchParams }: {
           <Card>
             <CardHeader>
               <CardTitle>Support access</CardTitle>
-              <CardDescription>Open this business's dashboard as its owner.</CardDescription>
+              <CardDescription>Open this business&apos;s dashboard as its owner.</CardDescription>
             </CardHeader>
             <CardContent><ImpersonateForm tenant={tenant} /></CardContent>
           </Card>

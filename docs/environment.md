@@ -1,0 +1,11 @@
+# Environment variables
+
+| Name | Where | Needed from | Purpose |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | browser + server | Phase 1 | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Phase 1 | Supabase publishable key; RLS protects all data |
+| `NEXT_PUBLIC_SITE_URL` | browser + server | Phase 1 | Base URL used in invitation and sign-in links |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only | Phase 3 | Bypasses RLS; only for webhooks and jobs |
+| `NEXORA_DEMO_DATA` | server | optional | `off` hides the demo workspace outside production |
+
+Values are validated at startup in `src/env.ts`. Set them in Vercel under Project Settings > Environment Variables, separately for Production and Preview.
