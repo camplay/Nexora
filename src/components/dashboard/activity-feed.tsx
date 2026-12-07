@@ -19,7 +19,7 @@ export function ActivityFeed({ items, href }: { items: ActivityItem[]; href: str
     <Card className="gap-0">
       <CardHeader>
         <CardTitle>Recent activity</CardTitle>
-        <CardDescription>Leads, bookings and messages as they happen</CardDescription>
+        <CardDescription>Latest across your business</CardDescription>
         <CardAction>
           <Button asChild variant="ghost" size="sm" className="-mr-2">
             <Link href={href}>View contacts</Link>

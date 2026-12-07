@@ -17,7 +17,7 @@ export function BookingsCard({ bookings, href }: { bookings: Booking[]; href: st
     <Card className="gap-0">
       <CardHeader>
         <CardTitle>Upcoming bookings</CardTitle>
-        <CardDescription>Next appointments on the calendar</CardDescription>
+        <CardDescription>Next on the calendar</CardDescription>
         <CardAction>
           <Button asChild variant="ghost" size="sm" className="-mr-2">
             <Link href={href}>Open calendar</Link>
@@ -28,7 +28,7 @@ export function BookingsCard({ bookings, href }: { bookings: Booking[]; href: st
         <ul className="flex flex-col">
           {bookings.map((b) => (
             <li key={b.id} className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted/60">
-              <div className="flex w-14 shrink-0 flex-col leading-tight">
+              <div className="flex w-[4.5rem] shrink-0 flex-col whitespace-nowrap leading-tight">
                 <span className="text-label font-semibold tabular">{b.when}</span>
                 <span className="truncate text-caption text-muted-foreground">{b.day}</span>
               </div>

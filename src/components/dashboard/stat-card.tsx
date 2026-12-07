@@ -26,11 +26,11 @@ export function StatCard({ metric, className }: { metric: Metric; className?: st
   const TrendIcon = trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
   return (
     <Card className={cn("gap-0 p-4 lg:p-5", className)}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-label font-medium text-muted-foreground">{metric.label}</p>
-        {metric.spark && <Sparkline values={metric.spark} className="hidden sm:block" />}
+      <p className="truncate text-label font-medium text-muted-foreground">{metric.label}</p>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <p className="text-[1.75rem] font-semibold leading-none tracking-tight tabular">{metric.value}</p>
+        {metric.spark && <Sparkline values={metric.spark} className="mb-0.5 hidden sm:block" />}
       </div>
-      <p className="mt-2 text-[1.75rem] font-semibold leading-none tracking-tight tabular">{metric.value}</p>
       <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
         {metric.delta && (
           <span

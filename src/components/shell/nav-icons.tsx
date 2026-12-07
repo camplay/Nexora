@@ -1,0 +1,40 @@
+import {
+  BarChart3,
+  Building2,
+  CalendarDays,
+  CreditCard,
+  Globe,
+  LayoutDashboard,
+  MessagesSquare,
+  ScrollText,
+  Search,
+  Settings,
+  Target,
+  Users,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+
+/** Icon registry for navigation. Add keys here for new sections (admin included). */
+export const navIcons = {
+  overview: LayoutDashboard,
+  contacts: Users,
+  leads: Target,
+  appointments: CalendarDays,
+  conversations: MessagesSquare,
+  websites: Globe,
+  seo: Search,
+  automations: Workflow,
+  analytics: BarChart3,
+  settings: Settings,
+  businesses: Building2,
+  billing: CreditCard,
+  audit: ScrollText,
+} satisfies Record<string, LucideIcon>;
+
+export type NavIconName = keyof typeof navIcons;
+
+export function NavIcon({ name, ...props }: { name: NavIconName } & React.ComponentProps<LucideIcon>) {
+  const Icon = navIcons[name];
+  return <Icon {...props} />;
+}
