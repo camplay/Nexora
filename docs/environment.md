@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | browser + server | Phase 1 | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Phase 1 | Supabase publishable key; RLS protects all data |
-| `NEXT_PUBLIC_SITE_URL` | browser + server | Phase 1 | Base URL used in invitation and sign-in links |
+| `NEXT_PUBLIC_SITE_URL` | browser + server | Phase 1 | Base URL used in invitation and sign-in links. Optional on Vercel: defaults to the production domain, or the preview URL on previews |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | Phase 3 | Bypasses RLS; only for webhooks and jobs |
 | `NEXORA_DEMO_DATA` | server | optional | `off` hides the demo workspace outside production |
 
