@@ -1,5 +1,6 @@
 "use client";
 
+import { NavIcon } from "./nav-icons";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
@@ -38,7 +39,7 @@ export function CommandMenu({ items, basePath }: { items: NavItem[]; basePath: s
               value={`${item.label} ${item.description}`}
               onSelect={() => run(() => router.push(hrefFor(basePath, item.segment)))}
             >
-              <item.icon />
+              <NavIcon name={item.icon} />
               <span>{item.label}</span>
               <span className="ml-auto hidden truncate text-caption text-muted-foreground sm:block">{item.description}</span>
             </CommandItem>

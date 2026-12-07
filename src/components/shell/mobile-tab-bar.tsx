@@ -1,5 +1,6 @@
 "use client";
 
+import { NavIcon } from "./nav-icons";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ function TabLink({ item, basePath }: { item: NavItem; basePath: string }) {
         active && "text-foreground",
       )}
     >
-      <item.icon className={cn("size-5", active && "text-highlight-ink")} strokeWidth={1.75} />
+      <NavIcon name={item.icon} className={cn("size-5", active && "text-highlight-ink")} strokeWidth={1.75} />
       {item.label}
     </Link>
   );

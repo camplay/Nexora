@@ -1,5 +1,6 @@
 "use client";
 
+import { navIcons } from "./nav-icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ export function SidebarNavLink({
   onNavigate?: () => void;
 }) {
   const active = useIsActive(basePath, item.segment);
-  const Icon = item.icon;
+  const Icon = navIcons[item.icon];
   const link = (
     <Link
       href={hrefFor(basePath, item.segment)}
