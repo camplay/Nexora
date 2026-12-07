@@ -1,0 +1,272 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * NEXORA design tokens
+ * ---------------------------------------------------------------------------
+ * 1. Brand palette: raw, mode-independent values. Use sparingly in UI code;
+ *    prefer the semantic tokens below.
+ * 2. Semantic tokens: what components consume (background, card, primary...).
+ *    Light values live on :root, dark values on .dark.
+ * 3. @theme maps both into Tailwind utilities (bg-card, text-muted-foreground,
+ *    bg-brand-teal, shadow-card, rounded-lg, text-display...).
+ *
+ * Color rules
+ * - Navy + white are the foundation. Primary buttons are navy (light) / cloud (dark).
+ * - Teal marks what is active, selected or most important. Never body text on light.
+ * - Blue is for secondary actions, links and chart series.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Brand palette */
+  --brand-navy: #0b1220;
+  --brand-slate: #192733;
+  --brand-teal: #00d4b4;
+  --brand-blue: #3b82f6;
+  --brand-cloud: #f8fafc;
+  --brand-gray: #64748b;
+
+  /* Light mode */
+  --background: #f8fafc;
+  --foreground: #0b1220;
+  --card: #ffffff;
+  --card-foreground: #0b1220;
+  --popover: #ffffff;
+  --popover-foreground: #0b1220;
+
+  --primary: #0b1220;
+  --primary-foreground: #f8fafc;
+  --secondary: #eef2f6;
+  --secondary-foreground: #0b1220;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #eef2f6;
+  --accent-foreground: #0b1220;
+
+  /* Teal highlight. "teal-ink" is the accessible text-on-light variant (4.6:1 on white). */
+  --highlight: #00d4b4;
+  --highlight-foreground: #0b1220;
+  --highlight-ink: #00806c;
+  --highlight-subtle: #e3f9f5;
+
+  --info: #3b82f6;
+  --info-ink: #2563eb;
+  --info-subtle: #eaf1fe;
+
+  --success: #12a150;
+  --success-subtle: #e8f6ee;
+  --warning: #b7791f;
+  --warning-subtle: #fdf4e3;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --destructive-subtle: #fdecec;
+
+  --border: #e3e8ef;
+  --border-strong: #cfd7e2;
+  --input: #dbe2ea;
+  --ring: #00d4b4;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #334155;
+  --sidebar-muted: #64748b;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0b1220;
+  --sidebar-border: #e3e8ef;
+
+  --chart-1: #3b82f6;
+  --chart-2: #00b89c;
+  --chart-grid: #e8edf3;
+
+  --shadow-color: 220 40% 9%;
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: #0b1220;
+  --foreground: #f1f5f9;
+  --card: #0f1828;
+  --card-foreground: #f1f5f9;
+  --popover: #111b2b;
+  --popover-foreground: #f1f5f9;
+
+  --primary: #f8fafc;
+  --primary-foreground: #0b1220;
+  --secondary: #192733;
+  --secondary-foreground: #f1f5f9;
+  --muted: #152131;
+  --muted-foreground: #8b9bb0;
+  --accent: #192733;
+  --accent-foreground: #f8fafc;
+
+  --highlight: #00d4b4;
+  --highlight-foreground: #0b1220;
+  --highlight-ink: #2ee6c9;
+  --highlight-subtle: rgb(0 212 180 / 0.12);
+
+  --info: #3b82f6;
+  --info-ink: #7aaaf9;
+  --info-subtle: rgb(59 130 246 / 0.14);
+
+  --success: #34c77b;
+  --success-subtle: rgb(52 199 123 / 0.13);
+  --warning: #e3a33b;
+  --warning-subtle: rgb(227 163 59 / 0.13);
+  --destructive: #f05252;
+  --destructive-foreground: #ffffff;
+  --destructive-subtle: rgb(240 82 82 / 0.14);
+
+  --border: #1d2a3a;
+  --border-strong: #2a3a4d;
+  --input: #24334a;
+  --ring: #00d4b4;
+
+  --sidebar: #0a101c;
+  --sidebar-foreground: #b6c2d1;
+  --sidebar-muted: #7b8aa0;
+  --sidebar-accent: #152131;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #182435;
+
+  --chart-1: #5b95f7;
+  --chart-2: #00d4b4;
+  --chart-grid: #1a2636;
+
+  --shadow-color: 220 60% 2%;
+}
+
+@theme inline {
+  /* Typography */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Type scale: [size, line-height, letter-spacing, weight] */
+  --text-display: 2.25rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 600;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 600;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.625rem;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-overline: 0.6875rem;
+  --text-overline--line-height: 1rem;
+  --text-overline--letter-spacing: 0.08em;
+
+  /* Brand */
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-slate: var(--brand-slate);
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-cloud: var(--brand-cloud);
+  --color-brand-gray: var(--brand-gray);
+
+  /* Semantic */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-highlight-ink: var(--highlight-ink);
+  --color-highlight-subtle: var(--highlight-subtle);
+  --color-info: var(--info);
+  --color-info-ink: var(--info-ink);
+  --color-info-subtle: var(--info-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-grid: var(--chart-grid);
+
+  /* Radius: 6 / 8 / 10 / 14 / 18 */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Elevation: borders first, then restrained navy-tinted shadows */
+  --shadow-xs: 0 1px 2px 0 hsl(var(--shadow-color) / 0.05);
+  --shadow-card: 0 1px 2px 0 hsl(var(--shadow-color) / 0.04), 0 1px 3px 0 hsl(var(--shadow-color) / 0.04);
+  --shadow-popover: 0 4px 12px -2px hsl(var(--shadow-color) / 0.1), 0 2px 4px -2px hsl(var(--shadow-color) / 0.06);
+  --shadow-dialog: 0 24px 48px -12px hsl(var(--shadow-color) / 0.25);
+
+  /* Breakpoints (Tailwind defaults made explicit): mobile < sm 640 < md 768 (tablet) < lg 1024 (laptop) < xl 1280 (desktop) < 2xl 1536 */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-body antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--brand-teal) 28%, transparent);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
