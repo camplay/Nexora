@@ -277,6 +277,20 @@ export const SECTIONS = {
       { kind: "text", name: "formHeading", label: "Form heading", max: 80, placeholder: "Request a free quote" },
     ],
   },
+  booking: {
+    label: "Online booking",
+    description: "Customers pick a service and an open time, then book. Uses the services and booking hours in Appointments.",
+    variants: { card: "Card", plain: "Plain" },
+    schema: z.object({
+      variant: variant(["card", "plain"]),
+      heading: text(120),
+      intro: text(400),
+    }),
+    fields: [
+      { kind: "text", name: "heading", label: "Heading", max: 120, placeholder: "Book online" },
+      { kind: "textarea", name: "intro", label: "Intro", max: 400, rows: 2 },
+    ],
+  },
   richText: {
     label: "Text",
     description: "Plain paragraphs, for policies or longer explanations.",

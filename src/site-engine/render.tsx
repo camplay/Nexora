@@ -5,15 +5,18 @@ import { RenderSection, SiteButton, siteHref } from "./sections";
 import { themeVars } from "./theme";
 import type { RenderPage, RenderSite } from "./types";
 
-/** A complete client web page: header, sections, footer and structured data. */
-export function SitePageView({ site, page }: { site: RenderSite; page: RenderPage }) {
+/**
+ * A complete client web page: header, sections, footer and structured data. Pass children
+ * to show app content (like a customer's appointment) inside the site's own header and footer.
+ */
+export function SitePageView({ site, page, children }: { site: RenderSite; page: RenderPage; children?: React.ReactNode }) {
   const style = {
     ...themeVars(site.theme),
     "--site-font-heading": FONT_FAMILIES[site.theme.fonts.heading],
     "--site-font-body": FONT_FAMILIES[site.theme.fonts.body],
   } as React.CSSProperties;
   const visible = page.sections.filter((s) => !s.hidden);
-  const ld = structuredData(site, page);
+  const ld = children ? [] : structuredData(site, page);
 
   return (
     <div style={style} className="flex min-h-dvh flex-col bg-[var(--site-bg)] font-[family-name:var(--site-font-body)] text-[var(--site-text)] antialiased">
@@ -22,7 +25,9 @@ export function SitePageView({ site, page }: { site: RenderSite; page: RenderPag
       </a>
       <SiteHeader site={site} currentPath={page.path} />
       <main id="main" className="flex-1">
-        {visible.length === 0 ? (
+        {children ? (
+          children
+        ) : visible.length === 0 ? (
           <div className="mx-auto max-w-3xl px-5 py-24 text-center">
             <h1 className="font-[family-name:var(--site-font-heading)] text-4xl font-bold">{page.title}</h1>
           </div>

@@ -2,38 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { UTM_KEYS, type SiteFormResult } from "@/lib/site-form";
+import { loadTurnstile } from "./turnstile";
 
 /**
  * The contact form on client websites. Sends to /api/site-form, which saves the message
  * into the business's CRM and emails the owner. Styled only with the site's theme variables.
  */
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-      reset: (id?: string) => void;
-      remove: (id?: string) => void;
-    };
-  }
-}
-
-const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-
-function loadTurnstile(): Promise<void> {
-  if (window.turnstile) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    let script = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SRC}"]`);
-    if (!script) {
-      script = document.createElement("script");
-      script.src = TURNSTILE_SRC;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener("load", () => resolve());
-    script.addEventListener("error", () => reject(new Error("turnstile")));
-  });
-}
 
 const input =
   "w-full rounded-[calc(var(--site-radius)*0.6)] border border-[var(--site-text)]/20 bg-[var(--site-bg)] px-4 py-3 text-base text-[var(--site-text)] outline-none transition focus:border-[var(--site-primary)] focus:ring-4 focus:ring-[var(--site-primary)]/20 aria-[invalid=true]:border-red-600";

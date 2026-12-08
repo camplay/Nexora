@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Mail, MessageSquare, Phone } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Mail, MessageSquare, Phone } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,9 @@ import { dueState, formatDateTime, formatDay, formatMoney, formatPhone, NOTE_TYP
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import * as crm from "@/server/services/crm";
+import * as booking from "@/server/services/booking";
+import { formatTimeInZone, STATUS_LABELS } from "@/lib/booking";
+import { STATUS_TONE } from "../../appointments/tabs";
 import {
   ContactForm,
   DeleteActivityButton,
@@ -39,12 +42,13 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
   const tz = ctx.tenant.timezone;
   const canEdit = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
   const isAdmin = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
-  const [leads, activities, tasks, pipeline, members] = await Promise.all([
+  const [leads, activities, tasks, pipeline, members, appointments] = await Promise.all([
     crm.listContactLeads(ctx.tenant.id, contact.id),
     crm.listActivities(ctx.tenant.id, contact.id),
     crm.listTasks(ctx.tenant.id, { contactId: contact.id }),
     crm.getDefaultPipeline(ctx.tenant.id),
     canEdit ? crm.listMembers(ctx.tenant.id) : Promise.resolve([]),
+    booking.listContactAppointments(ctx.tenant.id, contactId),
   ]);
   const stages = pipeline?.stages ?? [];
   const stageById = new Map(stages.map((s) => [s.id, s]));
@@ -69,6 +73,7 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
             {contact.phone && <Button asChild variant="outline"><a href={`tel:${contact.phone}`}><Phone className="size-4" aria-hidden /> Call</a></Button>}
             {contact.phone && <Button asChild variant="outline"><a href={`sms:${contact.phone}`}><MessageSquare className="size-4" aria-hidden /> Text</a></Button>}
             {contact.email && <Button asChild variant="outline"><a href={`mailto:${contact.email}`}><Mail className="size-4" aria-hidden /> Email</a></Button>}
+            {canEdit && <Button asChild variant="outline"><Link href={`${base}/appointments/new?contact=${contact.id}`}><CalendarPlus className="size-4" aria-hidden /> Book</Link></Button>}
             <Button asChild variant="ghost"><Link href={`${base}/contacts`}><ArrowLeft className="size-4" aria-hidden /> Contacts</Link></Button>
           </>
         }
@@ -146,7 +151,7 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
                     return (
                       <li key={a.id} className="relative grid gap-1 border-l py-3 pl-5 before:absolute before:top-4.5 before:-left-[5px] before:size-2.5 before:rounded-full before:border-2 before:border-card before:bg-muted-foreground/60">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-label font-medium">{activityTitle(a)}</span>
+                          <span className="text-label font-medium">{activityTitle(a, tz, now)}</span>
                           <span className="text-caption text-muted-foreground">
                             {formatDateTime(a.created_at, tz, now)}
                             {who && ` · ${who}`}
@@ -166,6 +171,31 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
         </div>
 
         <div className="grid min-w-0 content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Appointments</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {appointments.length === 0 && <p className="text-label text-muted-foreground">No appointments.</p>}
+              {appointments.length > 0 && (
+                <ul className="grid gap-2">
+                  {appointments.slice(0, 10).map((ap) => (
+                    <li key={ap.id}>
+                      <Link href={`${base}/appointments/${ap.id}`} className="grid gap-0.5 rounded-md border p-2.5 transition-colors hover:bg-muted/50">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-label font-medium">{ap.service_name}</span>
+                          <StatusBadge tone={STATUS_TONE[ap.status]}>{STATUS_LABELS[ap.status]}</StatusBadge>
+                        </span>
+                        <span className="text-caption text-muted-foreground">{formatDay(ap.starts_at, tz, now)}, {formatTimeInZone(ap.starts_at, tz)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canEdit && <Button asChild variant="outline" className="w-fit"><Link href={`${base}/appointments/new?contact=${contact.id}`}><CalendarPlus className="size-4" aria-hidden /> Book appointment</Link></Button>}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Follow-ups</CardTitle>
@@ -233,9 +263,23 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
   );
 }
 
-function activityTitle(a: crm.ActivityRow) {
+const APPOINTMENT_EVENTS: Record<string, string> = {
+  booked: "Booked",
+  rescheduled: "Rescheduled",
+  cancelled: "Cancelled",
+  completed: "Completed",
+  no_show: "No-show",
+  restored: "Back on the calendar",
+};
+
+function activityTitle(a: crm.ActivityRow, tz: string, now: Date) {
   const m = a.meta as Record<string, string | undefined>;
   switch (a.type) {
+    case "appointment": {
+      const when = m.starts_at ? ` for ${formatDay(m.starts_at, tz, now)}, ${formatTimeInZone(m.starts_at, tz)}` : "";
+      const how = m.event === "booked" && m.source === "website" ? " online" : "";
+      return `${APPOINTMENT_EVENTS[m.event ?? ""] ?? "Appointment"}${how}: ${a.body ?? "appointment"}${m.event === "cancelled" ? "" : when}${m.reason ? ` (${m.reason})` : ""}`;
+    }
     case "created":
       return `New lead: ${a.body ?? ""}${m.stage ? ` (${m.stage})` : ""}`;
     case "stage_change":

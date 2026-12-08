@@ -72,4 +72,6 @@ export const pagePathSchema = z
   .transform((v) => v.replace(/^\/+|\/+$/g, "").toLowerCase())
   .refine((v) => v === "" || /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/.test(v), "Use lowercase letters, numbers and dashes, like services/lawn-care.")
   .refine((v) => v.length <= 200, "Keep the address under 200 characters.")
-  .refine((v) => !["sitemap.xml", "robots.txt"].includes(v), "That address is reserved.");
+  .refine((v) => !["sitemap.xml", "robots.txt"].includes(v), "That address is reserved.")
+  // Customers' change/cancel links live at /appointment/<code>.
+  .refine((v) => !v.startsWith("appointment/"), "Addresses under appointment/ are reserved for booking links.");

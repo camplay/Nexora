@@ -12,8 +12,8 @@ import { OPTIONAL_PAGES, TONES, type SiteBrief } from "./site-brief";
  * Pure functions only, so it can be tested without Claude or a database.
  */
 
-/** Blocks the AI may write. Reviews and numbers are left out: they must come from the owner. */
-export const AI_SECTION_TYPES = (Object.keys(SECTIONS) as SectionType[]).filter((t) => !["testimonials", "stats"].includes(t) && !("custom" in SECTIONS[t]));
+/** Blocks the AI may write. Reviews and numbers are left out (they must come from the owner), and so is booking (it needs services and hours set up first). */
+export const AI_SECTION_TYPES = (Object.keys(SECTIONS) as SectionType[]).filter((t) => !["testimonials", "stats", "booking"].includes(t) && !("custom" in SECTIONS[t]));
 
 const sectionUnion = z.union(
   AI_SECTION_TYPES.map((t) => z.object({ type: z.literal(t), data: SECTIONS[t].schema })) as unknown as [z.ZodObject, z.ZodObject, ...z.ZodObject[]],
