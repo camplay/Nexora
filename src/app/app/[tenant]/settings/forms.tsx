@@ -36,6 +36,15 @@ export function BusinessForm({ slug, name, profile, editable }: { slug: string; 
             <Input id={key} name={key} type={type ?? "text"} defaultValue={v(key)} />
           </Field>
         ))}
+        <Field
+          label="Review link"
+          htmlFor="review_url"
+          error={fe.review_url}
+          hint="Where customers leave you a review, usually your Google review link. Automations use it as {review_link}."
+          className="md:col-span-2"
+        >
+          <Input id="review_url" name="review_url" type="url" defaultValue={v("review_url")} placeholder="https://g.page/r/…/review" />
+        </Field>
       </fieldset>
       <FormMessage state={state} />
       {editable && <div><SubmitButton pendingText="Saving…">Save changes</SubmitButton></div>}

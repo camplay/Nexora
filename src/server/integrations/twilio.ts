@@ -12,7 +12,7 @@ import { formatPhone } from "@/lib/crm";
  * recorded as "simulated" (test mode) and nothing is sent.
  */
 
-export type MessageKind = "manual" | "confirmation" | "reminder" | "change" | "owner_alert" | "auto_reply";
+export type MessageKind = "manual" | "confirmation" | "reminder" | "change" | "owner_alert" | "auto_reply" | "automation";
 
 export type SendResult = {
   messageId: string;
