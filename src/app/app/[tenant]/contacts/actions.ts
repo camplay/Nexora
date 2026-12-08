@@ -26,7 +26,7 @@ async function audit(ctx: TenantContext, action: string, targetType: string, tar
 }
 
 /** Lets Next.js handle its own redirects (like an expired sign-in); turns other errors into a message. */
-function oops(e: unknown) {
+function oops(e: unknown): ActionState {
   unstable_rethrow(e);
   return { error: errorMessage(e) };
 }
@@ -153,7 +153,7 @@ export async function updateLeadAction(_: ActionState, form: FormData): Promise<
 }
 
 /** Called by the pipeline board (drag and drop, or the "Move to" menu). */
-export async function moveLeadAction(input: { slug: string; leadId: string; stageId: string; beforeId?: string | null; afterId?: string | null }) {
+export async function moveLeadAction(input: { slug: string; leadId: string; stageId: string; beforeId?: string | null; afterId?: string | null }): Promise<ActionState> {
   try {
     const ctx = await requireTenantRole(input.slug, "staff", { write: true });
     const ids = z
