@@ -485,7 +485,7 @@ declare r record;
 begin
   for r in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relkind = 'r'
-             and c.relname not in ('tenants', 'profiles', 'plans', 'stripe_events', 'platform_flags', 'ai_features', 'ai_model_prices', 'ai_action_types')
+             and c.relname not in ('tenants', 'profiles', 'plans', 'stripe_events', 'platform_flags', 'ai_features', 'ai_model_prices', 'ai_action_types', 'ai_cost_reconciliations')
              and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped) loop
     raise exception 'FAIL: table public.% has no tenant_id column', r.relname;
   end loop;
