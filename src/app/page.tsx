@@ -27,8 +27,8 @@ export default function Home() {
               </Link>
             </Button>
           )}
-          <Button asChild size="lg" variant="ghost" className="text-brand-cloud hover:bg-white/10 hover:text-brand-cloud">
-            <Link href="/design-system">View design system</Link>
+          <Button asChild size="lg" variant={demo ? "ghost" : "highlight"} className={demo ? "text-brand-cloud hover:bg-white/10 hover:text-brand-cloud" : undefined}>
+            <Link href="/sign-in">Sign in {!demo && <ArrowRight />}</Link>
           </Button>
         </div>
       </div>
