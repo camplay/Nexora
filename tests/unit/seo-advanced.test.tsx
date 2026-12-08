@@ -87,3 +87,13 @@ describe("SEO checklist", () => {
     expect(pageText(s)).not.toContain("https://");
   });
 });
+
+describe("description fallback", () => {
+  it("builds one from the business details when nothing else is written", async () => {
+    const { businessDescription } = await import("@/site-engine/seo");
+    expect(businessDescription({ name: "Blazin Lawns", industry: "Lawn care and landscaping", city: "Boise", region: "ID", service_area: [], phone: null }))
+      .toBe("Blazin Lawns: lawn care and landscaping in Boise, ID. Contact us online for a quote.");
+    expect(businessDescription({ name: "Acme", industry: null, city: null, region: null, service_area: ["Eagle", "Meridian"], phone: "208-555-0100" }))
+      .toBe("Acme: serving Eagle, Meridian. Call 208-555-0100 or contact us online.");
+  });
+});

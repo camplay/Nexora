@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantContext } from "@/server/auth/tenant";
 import { roleAtLeast } from "@/server/auth/roles";
-import { getPage, getSite, listDomains, listVersions } from "@/server/services/sites";
+import { getBusinessForSite, getPage, getSite, listDomains, listVersions } from "@/server/services/sites";
 import { contentToPage } from "@/site-engine/content";
 import { seoChecks, seoScore } from "@/site-engine/seo-checks";
 import { pageDescription, pageTitle } from "@/site-engine/seo";
@@ -27,11 +27,11 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
   const site = UUID.test(siteId) ? await getSite(ctx.tenant.id, siteId) : null;
   const page = site && UUID.test(pageId) ? await getPage(site.id, pageId) : null;
   if (!site || !page) notFound();
-  const [versions, domains] = await Promise.all([listVersions(page.id), listDomains(site.id)]);
+  const [versions, domains, business] = await Promise.all([listVersions(page.id), listDomains(site.id), getBusinessForSite(ctx.tenant.id)]);
   // SEO checks run on the saved draft, exactly as the live site would render it.
   const settings = parseSettings(site.settings);
   const draft = contentToPage(page.path, { title: page.title, seo: page.seo, noindex: page.noindex, sections: page.sections });
-  const seoSite = { name: site.name, settings };
+  const seoSite = { name: site.name, settings, business };
   const checks = seoChecks({
     title: pageTitle(seoSite, draft),
     description: pageDescription(seoSite, draft),
