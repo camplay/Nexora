@@ -8,11 +8,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
-import { listDomains, listSites } from "@/server/services/sites";
+import { getBusinessForSite, listDomains, listSites } from "@/server/services/sites";
+import { canUseSiteBuilder } from "@/server/services/ai";
+import { AiSiteForm } from "./ai-site-form";
 import { CreateSiteForm } from "./forms";
 import { liveUrl, previewUrl, SITE_STATUS } from "./urls";
 
 export const metadata: Metadata = { title: "Websites" };
+
+// "Build my site with AI" is a Server Action on this page and can take a couple of minutes.
+export const maxDuration = 300;
 
 export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/websites">) {
   const { tenant: slug } = await params;
@@ -24,6 +29,11 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
   const editable = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
   const sites = await listSites(ctx.tenant.id);
   const domains = await Promise.all(sites.map((s) => listDomains(s.id)));
+  const aiBuilder = editable && canUseSiteBuilder(ctx);
+  const business = aiBuilder ? await getBusinessForSite(ctx.tenant.id) : null;
+  const aiForm = business && (
+    <AiSiteForm slug={slug} defaultName={ctx.tenant.name} defaultSlug={sites.length ? `${ctx.tenant.slug}-ai` : ctx.tenant.slug} serviceArea={(business.service_area ?? []).join(", ")} />
+  );
 
   return (
     <PageContainer>
@@ -55,6 +65,26 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
             </Card>
           );
         })}
+        {aiForm && sites.length === 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Build your website with AI</CardTitle>
+              <CardDescription>Answer a few questions and get a complete draft site in about two minutes. Or start from the simple template below.</CardDescription>
+            </CardHeader>
+            <CardContent>{aiForm}</CardContent>
+          </Card>
+        )}
+        {aiForm && sites.length > 0 && (
+          <Card>
+            <details className="group">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-6 py-4 font-medium [&::-webkit-details-marker]:hidden">
+                Build another draft site with AI
+                <span className="text-caption text-muted-foreground group-open:hidden">Writes a new draft; your current site is untouched</span>
+              </summary>
+              <CardContent className="border-t pt-6">{aiForm}</CardContent>
+            </details>
+          </Card>
+        )}
         {editable && sites.length === 0 && (
           <Card>
             <CardHeader>

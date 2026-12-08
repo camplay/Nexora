@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getTenantContext } from "@/server/auth/tenant";
 import { roleAtLeast } from "@/server/auth/roles";
 import { getBusinessForSite, getPage, getSite, listDomains, listVersions } from "@/server/services/sites";
+import { aiConfigured } from "@/server/services/ai";
 import { contentToPage } from "@/site-engine/content";
 import { seoChecks, seoScore } from "@/site-engine/seo-checks";
 import { pageDescription, pageTitle } from "@/site-engine/seo";
@@ -18,6 +19,9 @@ import { SectionEditor } from "../../../section-editor";
 import { liveUrl, previewUrl } from "../../../urls";
 
 export const metadata: Metadata = { title: "Edit page" };
+
+// AI rewrites and photo descriptions are Server Actions on this page; give them time to finish.
+export const maxDuration = 60;
 
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -72,7 +76,7 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
               <CardDescription>Save your draft, preview it, then publish from the website screen.</CardDescription>
             </CardHeader>
             <CardContent>
-              <SectionEditor slug={slug} siteId={site.id} pageId={page.id} initial={page.sections} editable={editable} />
+              <SectionEditor slug={slug} siteId={site.id} pageId={page.id} initial={page.sections} editable={editable} ai={aiConfigured()} />
             </CardContent>
           </Card>
         </div>
@@ -84,6 +88,7 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
                 slug={slug} siteId={site.id} pageId={page.id} editable={editable}
                 page={{ title: page.title, path: page.path, seo: parsePageSeo(page.seo), noindex: page.noindex, show_in_nav: page.show_in_nav }}
                 seoContext={seoContext}
+                ai={aiConfigured()}
               />
             </CardContent>
           </Card>

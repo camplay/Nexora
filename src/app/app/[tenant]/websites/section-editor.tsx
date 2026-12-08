@@ -12,6 +12,7 @@ import { SECTIONS, SECTION_TYPES, newSection, parseSection, type SectionType, ty
 import { savePageSectionsAction } from "./actions";
 import { selectClass } from "./forms";
 import { ImagePicker, MediaProvider } from "./image-picker";
+import { AiEditorProvider, AiRewriteButton, AiSectionProvider, DescribePhotosButton } from "./ai-tools";
 
 type Data = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ function move<T>(list: T[], i: number, j: number) {
 }
 
 /** Editor for the ordered list of blocks on one page. Saves a draft; publishing is separate. */
-export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slug: string; siteId: string; pageId: string; initial: StoredSection[]; editable: boolean }) {
+export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = false }: { slug: string; siteId: string; pageId: string; initial: StoredSection[]; editable: boolean; /** Show the AI helpers. */ ai?: boolean }) {
   const [sections, setSections] = useState<StoredSection[]>(initial);
   const [open, setOpen] = useState<string | null>(initial[0]?.id ?? null);
   const [dirty, setDirty] = useState(false);
@@ -49,7 +50,9 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
 
   return (
     <MediaProvider value={slug}>
+    <AiEditorProvider value={{ slug, siteId, enabled: editable && ai }}>
     <div className="grid gap-4">
+      <div className="flex justify-end empty:hidden"><DescribePhotosButton sections={sections} onChange={update} /></div>
       {sections.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-body text-muted-foreground">This page has no blocks yet. Add one below.</p>}
       <ol className="grid gap-3">
         {sections.map((s, i) => {
@@ -99,7 +102,9 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
                       </select>
                     </div>
                   )}
-                  <Fields fields={def.fields} data={s.data} onChange={(data) => patch(s.id, (x) => ({ ...x, data }))} idPrefix={s.id} />
+                  <AiSectionProvider value={{ type: s.type, data: s.data }}>
+                    <Fields fields={def.fields} data={s.data} onChange={(data) => patch(s.id, (x) => ({ ...x, data }))} idPrefix={s.id} />
+                  </AiSectionProvider>
                 </fieldset>
               )}
             </li>
@@ -133,6 +138,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
         </form>
       )}
     </div>
+    </AiEditorProvider>
     </MediaProvider>
   );
 }
@@ -153,7 +159,7 @@ function FieldInput({ field, value, onChange, id }: { field: FieldDef; value: un
     case "text":
       return (
         <div className="grid gap-1.5">
-          <Label htmlFor={id}>{field.label}</Label>
+          <FieldLabel id={id} field={field} value={value} onChange={onChange} />
           <Input id={id} value={String(value ?? "")} maxLength={field.max} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />
           {hint}
         </div>
@@ -161,7 +167,7 @@ function FieldInput({ field, value, onChange, id }: { field: FieldDef; value: un
     case "textarea":
       return (
         <div className="grid gap-1.5 md:col-span-2">
-          <Label htmlFor={id}>{field.label}</Label>
+          <FieldLabel id={id} field={field} value={value} onChange={onChange} />
           <Textarea id={id} value={String(value ?? "")} maxLength={field.max} rows={field.rows ?? 3} onChange={(e) => onChange(e.target.value)} />
           {hint}
         </div>
@@ -207,6 +213,16 @@ function FieldInput({ field, value, onChange, id }: { field: FieldDef; value: un
     case "list":
       return <ListInput field={field} value={Array.isArray(value) ? (value as Data[]) : []} onChange={onChange} id={id} />;
   }
+}
+
+/** A text field's label, with the "Rewrite with AI" menu beside it when AI is on. */
+function FieldLabel({ id, field, value, onChange }: { id: string; field: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  return (
+    <div className="flex min-h-7 items-center justify-between gap-2">
+      <Label htmlFor={id}>{field.label}</Label>
+      <AiRewriteButton fieldName={field.name} label={field.label} value={String(value ?? "")} onChange={onChange} />
+    </div>
+  );
 }
 
 function emptyItem(fields: FieldDef[]): Data {
