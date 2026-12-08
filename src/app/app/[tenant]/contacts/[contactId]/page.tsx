@@ -85,8 +85,9 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
               {leads.length === 0 && <p className="text-label text-muted-foreground">No leads yet.</p>}
               {leads.map((l) => {
                 const stage = stageById.get(l.stage_id);
+                const leadMessages = activities.filter((a) => a.lead_id === l.id && a.type === "form" && a.body);
                 return (
-                  <details key={l.id} className="group rounded-lg border">
+                  <details key={l.id} className="group rounded-lg border" open={leads.length === 1}>
                     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-3 [&::-webkit-details-marker]:hidden">
                       <span className="min-w-0 flex-1 font-medium">{l.title}</span>
                       {l.value_cents != null && <span className="text-label tabular-nums">{formatMoney(l.value_cents)}</span>}
@@ -94,6 +95,17 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
                       {l.assigned_to && memberName.get(l.assigned_to) && <span className="text-caption text-muted-foreground">{memberName.get(l.assigned_to)}</span>}
                     </summary>
                     <div className="border-t p-3">
+                      {leadMessages.length > 0 && (
+                        <div className="mb-4 grid gap-2">
+                          <p className="text-caption text-muted-foreground">{leadMessages.length === 1 ? "Their message" : "Their messages"}</p>
+                          {leadMessages.map((a) => (
+                            <blockquote key={a.id} className="rounded-md border-l-2 border-highlight bg-muted/50 px-3 py-2">
+                              <p className="whitespace-pre-wrap break-words">{a.body}</p>
+                              <footer className="mt-1 text-caption text-muted-foreground">{formatDateTime(a.created_at, tz, now)}</footer>
+                            </blockquote>
+                          ))}
+                        </div>
+                      )}
                       <dl className="mb-4 grid grid-cols-2 gap-2 text-label sm:grid-cols-3">
                         {l.service && <div><dt className="text-caption text-muted-foreground">Service</dt><dd>{l.service}</dd></div>}
                         <div><dt className="text-caption text-muted-foreground">Opened</dt><dd>{formatDay(l.created_at, tz, now)}</dd></div>

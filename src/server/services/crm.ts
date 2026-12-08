@@ -185,6 +185,25 @@ export async function listBoardLeads(tenantId: string, pipelineId: string, close
   return (data ?? []) as unknown as BoardLead[];
 }
 
+/** The latest website message for each lead, for showing on cards. */
+export async function latestLeadMessages(tenantId: string, leadIds: string[]) {
+  const out = new Map<string, string>();
+  if (!leadIds.length) return out;
+  const supabase = await createUserClient();
+  for (let i = 0; i < leadIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("activities")
+      .select("lead_id, body, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("type", "form")
+      .in("lead_id", leadIds.slice(i, i + 200))
+      .order("created_at", { ascending: false });
+    fail(error);
+    for (const a of data ?? []) if (a.lead_id && a.body && !out.has(a.lead_id)) out.set(a.lead_id, a.body);
+  }
+  return out;
+}
+
 export async function listContactLeads(tenantId: string, contactId: string) {
   const supabase = await createUserClient();
   const { data, error } = await supabase
