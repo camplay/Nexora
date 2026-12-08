@@ -22,8 +22,22 @@ function firstText(page: Pick<RenderPage, "sections">) {
   return "";
 }
 
-export function pageDescription(site: Pick<RenderSite, "settings">, page: Pick<RenderPage, "path" | "seo" | "sections">) {
-  const d = page.seo.description || (page.path === "" ? site.settings.seo.description : "") || firstText(page) || site.settings.seo.description;
+/** Last-resort description from the business's own details, e.g. "Acme Lawn: lawn care and landscaping in Boise, ID." */
+export function businessDescription(b: Pick<RenderSite["business"], "name" | "industry" | "city" | "region" | "service_area" | "phone"> | undefined) {
+  if (!b?.name) return "";
+  const where = b.city ? ` in ${[b.city, b.region].filter(Boolean).join(", ")}` : b.service_area?.length ? ` serving ${b.service_area.slice(0, 3).join(", ")}` : "";
+  const what = b.industry ? `${b.industry.charAt(0).toLowerCase()}${b.industry.slice(1)}${where}` : where.trim();
+  const call = b.phone ? ` Call ${b.phone} or contact us online.` : " Contact us online for a quote.";
+  return `${b.name}${what ? `: ${what}.` : "."}${call}`;
+}
+
+export function pageDescription(site: Pick<RenderSite, "settings"> & { business?: RenderSite["business"] }, page: Pick<RenderPage, "path" | "seo" | "sections">) {
+  const d =
+    page.seo.description ||
+    (page.path === "" ? site.settings.seo.description : "") ||
+    firstText(page) ||
+    site.settings.seo.description ||
+    businessDescription(site.business);
   return d.length > 300 ? `${d.slice(0, 297)}…` : d;
 }
 
