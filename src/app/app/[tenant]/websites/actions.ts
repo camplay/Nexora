@@ -13,6 +13,7 @@ import { slugSchema } from "@/lib/validation";
 import { parseSections, type StoredSection } from "@/site-engine/registry";
 import { pagePathSchema, pageSeoSchema, siteSettingsSchema } from "@/site-engine/settings";
 import { themeSchema } from "@/site-engine/theme";
+import { CONTENT_ONLY_MESSAGE, editAccess, sameStructure, type EditAccess } from "@/lib/site-editing";
 
 // The tenant always comes from the URL slug, checked against the caller's membership. A
 // site or page id from the form is only used together with that tenant, and RLS checks it again.
@@ -20,12 +21,20 @@ import { themeSchema } from "@/site-engine/theme";
 const str = (form: FormData, key: string) => String(form.get(key) ?? "");
 const bool = (form: FormData, key: string) => form.get(key) === "on" || form.get(key) === "true";
 
-async function siteContext(form: FormData) {
-  const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+async function siteContext(form: FormData, minRole: "admin" | "staff" = "admin") {
+  const ctx = await requireTenantRole(str(form, "slug"), minRole, { write: true });
   const siteId = z.uuid().safeParse(form.get("siteId"));
   const site = siteId.success ? await sites.getSite(ctx.tenant.id, siteId.data) : null;
   if (!site) throw new ForbiddenError("That website wasn't found.");
-  return { ctx, site };
+  const access: EditAccess = editAccess({ role: ctx.role, isPlatformAdmin: ctx.profile.is_platform_admin, canWrite: ctx.canWrite, siteEditing: site.editing });
+  return { ctx, site, access };
+}
+
+/** Pages, page order and design need full editing rights on this site. */
+async function structureContext(form: FormData) {
+  const r = await siteContext(form);
+  if (r.access !== "full") throw new ForbiddenError("Pages and design on this website are managed by Nexora. Ask us for layout changes.");
+  return r;
 }
 
 async function auditIfImpersonating(ctx: TenantContext, action: string, targetType: string, targetId: string) {
@@ -54,7 +63,7 @@ export async function createSiteAction(_: ActionState, form: FormData): Promise<
 
 export async function saveDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site } = await structureContext(form);
     const parsed = themeSchema.safeParse({
       colors: Object.fromEntries(["primary", "accent", "background", "surface", "text", "dark"].map((k) => [k, str(form, `color_${k}`)])),
       fonts: { heading: str(form, "font_heading"), body: str(form, "font_body") },
@@ -108,7 +117,7 @@ export async function saveSiteSettingsAction(_: ActionState, form: FormData): Pr
 export async function createPageAction(_: ActionState, form: FormData): Promise<ActionState> {
   let target: string;
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site } = await structureContext(form);
     const parsed = z
       .object({ title: z.string().trim().min(1, "Enter a page title.").max(120), path: pagePathSchema.refine((p) => p !== "", "Enter an address for the page.") })
       .safeParse({ title: form.get("title"), path: form.get("path") });
@@ -124,7 +133,7 @@ export async function createPageAction(_: ActionState, form: FormData): Promise<
 
 export async function movePageAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site } = await structureContext(form);
     await sites.movePage(site.id, z.uuid().parse(form.get("pageId")), form.get("direction") === "up" ? "up" : "down");
     revalidatePath(`${base(ctx)}/${site.id}`);
     return { ok: true };
@@ -135,7 +144,7 @@ export async function movePageAction(_: ActionState, form: FormData): Promise<Ac
 
 export async function deletePageAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site } = await structureContext(form);
     const pageId = z.uuid().parse(form.get("pageId"));
     await sites.deletePage(site.id, pageId);
     await recordAuditEvent({ tenantId: ctx.tenant.id, action: "page.deleted", targetType: "page", targetId: pageId, impersonationId: ctx.impersonationId });
@@ -150,7 +159,7 @@ export async function deletePageAction(_: ActionState, form: FormData): Promise<
 
 export async function savePageDetailsAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site, access } = await siteContext(form, "staff");
     const pageId = z.uuid().parse(form.get("pageId"));
     const page = await sites.getPage(site.id, pageId);
     if (!page) return { error: "That page wasn't found." };
@@ -162,7 +171,8 @@ export async function savePageDetailsAction(_: ActionState, form: FormData): Pro
       })
       .safeParse({
         title: form.get("title"),
-        path: page.path === "" ? "" : form.get("path"),
+        // Content-only editors keep the page's address, menu and Google settings as they are.
+        path: page.path === "" ? "" : access === "full" ? form.get("path") : page.path,
         seo: {
           title: str(form, "seo_title"),
           description: str(form, "seo_description"),
@@ -182,10 +192,13 @@ export async function savePageDetailsAction(_: ActionState, form: FormData): Pro
       return errors;
     }
     if (page.path !== "" && parsed.data.path === "") return { error: "Only the home page can use the main address.", fieldErrors: { path: "Enter an address." } };
-    await sites.updatePageDetails(site.id, pageId, { ...parsed.data, noindex: bool(form, "noindex"), show_in_nav: bool(form, "show_in_nav") });
+    const full = access === "full";
+    const noindex = full ? bool(form, "noindex") : page.noindex;
+    const showInNav = full ? bool(form, "show_in_nav") : page.show_in_nav;
+    await sites.updatePageDetails(site.id, pageId, { ...parsed.data, noindex, show_in_nav: showInNav });
     await auditIfImpersonating(ctx, "page.updated", "page", pageId);
     // Address and menu changes apply to the live site immediately.
-    if (page.path !== parsed.data.path || page.show_in_nav !== bool(form, "show_in_nav")) await sites.revalidateSite(site);
+    if (page.path !== parsed.data.path || page.show_in_nav !== showInNav) await sites.revalidateSite(site);
     revalidatePath(`${base(ctx)}/${site.id}`, "layout");
     return { ok: true, message: "Page details saved." };
   } catch (e) {
@@ -195,7 +208,7 @@ export async function savePageDetailsAction(_: ActionState, form: FormData): Pro
 
 export async function savePageSectionsAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    const { ctx, site } = await siteContext(form);
+    const { ctx, site, access } = await siteContext(form, "staff");
     const pageId = z.uuid().parse(form.get("pageId"));
     let raw: unknown;
     try {
@@ -205,6 +218,11 @@ export async function savePageSectionsAction(_: ActionState, form: FormData): Pr
     }
     const parsed = parseSections(raw);
     if (!parsed.ok) return { error: parsed.index >= 0 ? `Block ${parsed.index + 1}: ${parsed.error}` : parsed.error };
+    if (access !== "full") {
+      const page = await sites.getPage(site.id, pageId);
+      if (!page) return { error: "That page wasn't found." };
+      if (!sameStructure(page.sections, parsed.sections)) return { error: CONTENT_ONLY_MESSAGE };
+    }
     await sites.savePageSections(site.id, pageId, parsed.sections as StoredSection[]);
     await auditIfImpersonating(ctx, "page.content_updated", "page", pageId);
     revalidatePath(`${base(ctx)}/${site.id}`, "layout");
@@ -242,6 +260,19 @@ export async function restoreVersionAction(_: ActionState, form: FormData): Prom
     await sites.restoreVersion(z.uuid().parse(form.get("versionId")));
     revalidatePath(`${base(ctx)}/${site.id}`, "layout");
     return { ok: true, message: "Restored into the draft. Publish to make it live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function setSiteEditingAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    if (!ctx.profile.is_platform_admin) throw new ForbiddenError("Only Nexora staff can change this.");
+    const editing = z.enum(["full", "content"]).parse(form.get("editing"));
+    await sites.setSiteEditing(site.id, editing);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: editing === "content" ? "Locked. The business can now change words and photos only." : "Unlocked. Owners and admins can change everything again." };
   } catch (e) {
     return { error: errorMessage(e) };
   }

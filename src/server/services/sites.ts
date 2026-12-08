@@ -26,6 +26,8 @@ export type SiteRow = {
   published_settings: unknown;
   published_at: string | null;
   updated_at: string;
+  /** "content": the business may change words and photos only (Phase 5). */
+  editing: "full" | "content";
 };
 export type PageRow = {
   id: string;
@@ -43,7 +45,7 @@ export type PageRow = {
 export type DomainDetail = { message?: string; records?: { type: string; name: string; value: string; why: string }[]; checked_at?: string };
 export type DomainRow = { id: string; site_id: string; hostname: string; is_primary: boolean; status: "pending" | "active" | "failed"; status_detail: DomainDetail; verified_at: string | null; created_at: string };
 
-const SITE_COLUMNS = "id, tenant_id, name, slug, status, theme, settings, published_theme, published_settings, published_at, updated_at";
+const SITE_COLUMNS = "id, tenant_id, name, slug, status, theme, settings, published_theme, published_settings, published_at, updated_at, editing";
 const PAGE_COLUMNS = "id, site_id, path, title, seo, noindex, show_in_nav, position, sections, published_version_id, updated_at";
 
 function fail(error: { message: string } | null) {
@@ -247,6 +249,13 @@ export async function listVersions(pageId: string) {
     .limit(20);
   fail(error);
   return (data ?? []) as unknown as { id: string; created_at: string; profiles: { full_name: string | null; email: string } | null }[];
+}
+
+/** Platform admins only: lock a site to word-and-photo edits for the business, or unlock it. */
+export async function setSiteEditing(siteId: string, editing: SiteRow["editing"]) {
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("admin_set_site_editing", { p_site: siteId, p_editing: editing });
+  fail(error);
 }
 
 export async function restoreVersion(versionId: string) {

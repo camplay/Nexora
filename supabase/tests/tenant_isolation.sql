@@ -225,9 +225,13 @@ do $$ begin
   if public.media_usage('lawn-1.webp') <> 1 then raise exception 'FAIL: image in a draft not counted'; end if;
 end $$;
 
+-- Staff can add photos for their page edits (customer editor), but not delete images.
 select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+insert into storage.objects (bucket_id, name) values ('site-media', (select a from t_ids) || '/staff.webp');
+delete from storage.objects where bucket_id = 'site-media';
+select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media'' and name like ''%/staff.webp''', 1, 'Staff cannot delete images');
 select nx_test.expect_error(format($$insert into storage.objects (bucket_id, name) values ('site-media', %L)$$,
-  (select a from t_ids) || '/staff.webp'), 'Staff cannot upload images');
+  (select b from t_ids) || '/staff-into-b.webp'), 'Staff A cannot upload into B folder');
 
 select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
 select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 0, 'B cannot list A images');

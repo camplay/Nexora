@@ -35,6 +35,12 @@ export const businessProfileSchema = z.object({
   city: z.string().trim().max(100).optional(),
   region: z.string().trim().max(100).optional(),
   postal_code: z.string().trim().max(20).optional(),
+  review_url: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === "" || /^https:\/\/[^\s]+$/.test(v), "Paste the full https:// link to your review page.")
+    .optional(),
 });
 
 export const inviteSchema = z.object({

@@ -22,7 +22,7 @@ export async function saveBusinessAction(_: ActionState, form: FormData): Promis
     const name = z.string().trim().min(1, "Enter the business name.").max(120).safeParse(form.get("name"));
     if (!name.success) return fieldErrors(name.error);
     const parsed = businessProfileSchema.safeParse(
-      formToObject(form, ["legal_name", "phone", "email", "website_url", "address_line1", "address_line2", "city", "region", "postal_code"]),
+      formToObject(form, ["legal_name", "phone", "email", "website_url", "address_line1", "address_line2", "city", "region", "postal_code", "review_url"]),
     );
     if (!parsed.success) return fieldErrors(parsed.error);
     await updateTenantName(ctx.tenant.id, name.data);

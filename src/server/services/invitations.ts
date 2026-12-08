@@ -44,5 +44,7 @@ export function friendlyDbError(message: string) {
   if (message.includes("domains_hostname_key")) return "That domain is already connected to a site.";
   if (message.includes("domains_hostname_check")) return "That doesn't look like a domain name.";
   if (message.includes("row-level security")) return "You don't have permission to do that.";
+  // The customer-editor guard (sites.editing = 'content') explains itself in plain words.
+  if (message.includes("managed by Nexora") || message.includes("words and photos in each block")) return message;
   return "Something went wrong. Please try again.";
 }
