@@ -27,6 +27,13 @@ const serverSchema = publicSchema.extend({
   IP_HASH_SALT: z.string().min(16).optional(),
   RESEND_API_KEY: z.string().startsWith("re_").optional(),
   EMAIL_FROM: z.string().min(3).optional(),
+  // Text messages (Twilio). Without both keys, texts are recorded as "test mode" and never sent.
+  TWILIO_ACCOUNT_SID: z.string().regex(/^AC[0-9a-f]{32}$/, "TWILIO_ACCOUNT_SID starts with AC").optional(),
+  TWILIO_AUTH_TOKEN: z.string().min(20).optional(),
+  /** The public address Twilio calls for incoming texts and delivery updates. Defaults to the site URL. */
+  TWILIO_MESSAGING_WEBHOOK_URL: z.url().optional(),
+  /** Vercel sends this with its scheduled jobs (reminders); requests without it are refused. */
+  CRON_SECRET: z.string().min(16).optional(),
 });
 
 /** On Vercel without an explicit site URL: production uses its main domain, previews their own URL. */

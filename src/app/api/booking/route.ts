@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { publicEnv } from "@/env";
 import { siteBookingSchema, type BookingResult } from "@/lib/booking";
 import { book, BookingRejected, bookingOptions, emailOwnersNewBooking, manageUrl, newManageToken } from "@/server/integrations/booking";
+import { textsForNewBooking } from "@/server/integrations/booking-texts";
 import { hashIp, turnstileRequired, verifyTurnstile } from "@/server/integrations/site-forms";
 
 /**
@@ -57,14 +58,13 @@ export async function POST(request: NextRequest) {
   const { token, hash } = newManageToken();
   try {
     const result = await book(data, hash, hashIp(ip, data.siteId));
-    await emailOwnersNewBooking(result, data, publicEnv.NEXT_PUBLIC_SITE_URL);
-    return reply({
-      ok: true,
-      startsAt: result.starts_at,
-      serviceName: result.service_name,
-      timezone: result.timezone,
-      manageUrl: manageUrl(result, token, publicEnv.NEXT_PUBLIC_SITE_URL),
+    const link = manageUrl(result, token, publicEnv.NEXT_PUBLIC_SITE_URL);
+    // Email and texts go out after the visitor has their answer; they never undo a booking.
+    after(async () => {
+      await emailOwnersNewBooking(result, data, publicEnv.NEXT_PUBLIC_SITE_URL);
+      await textsForNewBooking(result, data, link);
     });
+    return reply({ ok: true, startsAt: result.starts_at, serviceName: result.service_name, timezone: result.timezone, manageUrl: link });
   } catch (e) {
     if (e instanceof BookingRejected) return reply({ ok: false, error: e.message, slotTaken: e.slotTaken }, e.status);
     console.error("booking: book failed", e);
