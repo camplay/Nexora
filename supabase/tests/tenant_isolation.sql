@@ -331,25 +331,48 @@ select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
 delete from public.leads;
 select nx_test.expect_count($$select * from public.activities where type = 'stage_change'$$, 1, 'Deleting a lead keeps its history');
 
--- AI usage: owners record usage for their own business only; members read their own --------
+-- AI usage and credits (20261209010000): requests are logged by ai_reserve, which checks
+-- membership and role; usage, wallets and the ledger are read-only to members; provider
+-- costs and prices are platform-admin only. supabase/tests/ai_wallet.sql covers the money.
 select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
-select public.record_ai_usage((select a from t_ids), 'field_rewrite', 'claude-sonnet-5-5', 1000, 200, 4000);
-select nx_test.expect_count('select * from public.ai_usage', 1, 'Owner A sees own AI usage');
-do $$ begin
-  if public.ai_spend_this_month((select a from t_ids)) <> 4000 then raise exception 'FAIL: AI spend total'; end if;
+do $$ declare r jsonb; begin
+  r := public.ai_reserve((select a from t_ids), 'field_rewrite', 'claude-sonnet-5-5', 1000, 500);
+  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'insufficient_credits' then raise exception 'FAIL: reserve without credits: %', r; end if;
 end $$;
-select nx_test.expect_error($$insert into public.ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cost_micro_usd)
-  select a, 'field_rewrite', 'x', 0, 0, 0 from t_ids$$, 'Owner A cannot insert AI usage directly');
-select nx_test.expect_error(format($$select public.record_ai_usage(%L, 'field_rewrite', 'x', 1, 1, 1)$$, (select b from t_ids)),
-  'Owner A cannot record usage for B');
+select nx_test.expect_count('select * from public.ai_usage', 1, 'Owner A sees own refused AI request');
+select nx_test.expect_count('select * from public.ai_wallets', 1, 'Owner A sees own wallet');
+select nx_test.expect_error($$insert into public.ai_usage (tenant_id, feature, model, input_tokens, output_tokens)
+  select a, 'field_rewrite', 'x', 0, 0 from t_ids$$, 'Owner A cannot insert AI usage directly');
+select nx_test.expect_error($$update public.ai_wallets set allowance_units = 999999999$$, 'Owner A cannot change the wallet');
+select nx_test.expect_error($$insert into public.ai_credit_lots (tenant_id, source, units_granted, units_left, expires_at)
+  select a, 'adjustment', 1000, 1000, now() + interval '1 year' from t_ids$$, 'Owner A cannot add credits');
+select nx_test.expect_error(format($$select public.ai_reserve(%L, 'field_rewrite', 'claude-sonnet-5-5', 10, 10)$$, (select b from t_ids)),
+  'Owner A cannot use AI for B');
+select nx_test.expect_error(format($$select public.ai_settle(id, 'succeeded', 'claude-sonnet-5-5', 1, 1) from public.ai_usage where tenant_id = %L$$, (select a from t_ids)),
+  'Owner A cannot settle their own requests');
+select nx_test.expect_error(format($$select public.ai_start_period(%L, 'pro', now(), now() + interval '1 month', 'manual', 'x')$$, (select a from t_ids)),
+  'Owner A cannot grant themselves an allowance');
+select nx_test.expect_error(format($$select public.ai_admin_adjust(%L, 1000, 'free credits')$$, (select a from t_ids)),
+  'Owner A cannot adjust credits');
+select nx_test.expect_count('select * from public.ai_provider_costs', 0, 'Owner A cannot read provider costs');
+select nx_test.expect_count('select * from public.ai_model_prices', 0, 'Owner A cannot read provider prices');
+select nx_test.expect_count('select * from public.platform_flags', 0, 'Owner A cannot read platform flags');
 select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
-select nx_test.expect_error(format($$select public.record_ai_usage(%L, 'field_rewrite', 'x', 1, 1, 1)$$, (select a from t_ids)),
-  'Staff cannot use AI on the website');
+select nx_test.expect_error(format($$select public.ai_reserve(%L, 'field_rewrite', 'claude-sonnet-5-5', 10, 10)$$, (select a from t_ids)),
+  'Staff cannot use website AI');
+select nx_test.expect_count('select * from public.ai_wallets', 0, 'Staff cannot read the wallet details');
+select nx_test.expect_count('select * from public.ai_usage', 0, 'Staff cannot read the owner AI requests');
+do $$ begin
+  if (public.ai_wallet_summary((select a from t_ids)) ->> 'available_units') is null then raise exception 'FAIL: staff balance'; end if;
+  if (public.ai_wallet_summary((select a from t_ids)) ->> 'plan') is not null then raise exception 'FAIL: staff sees plan details'; end if;
+end $$;
+select nx_test.expect_error(format($$select public.ai_set_enabled(%L, false)$$, (select a from t_ids)), 'Staff cannot switch AI off');
 select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
 select nx_test.expect_count('select * from public.ai_usage', 0, 'B cannot read A AI usage');
-do $$ begin
-  if public.ai_spend_this_month((select a from t_ids)) <> 0 then raise exception 'FAIL: B sees A AI spend'; end if;
-end $$;
+select nx_test.expect_count(format('select * from public.ai_wallets where tenant_id = %L', (select a from t_ids)), 0, 'B cannot read A wallet');
+select nx_test.expect_count(format('select * from public.ai_credit_ledger where tenant_id = %L', (select a from t_ids)), 0, 'B cannot read A ledger');
+select nx_test.expect_error(format($$select public.ai_wallet_summary(%L)$$, (select a from t_ids)), 'B cannot read A balance');
+select nx_test.expect_error(format($$select public.ai_set_enabled(%L, false)$$, (select a from t_ids)), 'B cannot switch A AI off');
 -- Website contact form ---------------------------------------------------------------
 -- Only the server (service role) may submit; it creates or matches the contact in the
 -- site's own business, opens a lead and logs the message.
@@ -462,7 +485,7 @@ declare r record;
 begin
   for r in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relkind = 'r'
-             and c.relname not in ('tenants', 'profiles', 'plans', 'stripe_events')
+             and c.relname not in ('tenants', 'profiles', 'plans', 'stripe_events', 'platform_flags', 'ai_features', 'ai_model_prices')
              and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped) loop
     raise exception 'FAIL: table public.% has no tenant_id column', r.relname;
   end loop;

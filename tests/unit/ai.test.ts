@@ -9,7 +9,7 @@ vi.hoisted(() => {
 import { clampToSchema, toStrictSchema, trimToLength, zodToJsonSchema } from "@/lib/ai/json-schema";
 import { AI_SECTION_TYPES, cleanGeneratedSite, generatedSiteSchema, siteBriefPrompt, type GeneratedSite } from "@/lib/ai/site-generation";
 import { siteBriefSchema } from "@/lib/ai/site-brief";
-import { costMicroUsd, generateJson, setAiCallerForTests, type JsonRequest } from "@/server/integrations/anthropic";
+import { AiProviderError, NO_USAGE, generateJson, setAiCallerForTests, type JsonRequest } from "@/server/integrations/anthropic";
 import { parseSections } from "@/site-engine/registry";
 import type { Business } from "@/site-engine/types";
 
@@ -123,25 +123,25 @@ describe("Claude calls", () => {
     last = null;
   });
 
-  it("prices usage in millionths of a dollar", () => {
-    expect(costMicroUsd("claude-opus-5-5", 1000, 1000)).toBe(24_000);
-    expect(costMicroUsd("claude-haiku-5-5", 1000, 100)).toBe(150);
-  });
-
   it("sends a strict schema and returns clamped, validated data with its cost", async () => {
     setAiCallerForTests(async (req) => {
       last = req;
-      return { json: { text: "x".repeat(50) }, inputTokens: 100, outputTokens: 10 };
+      return { json: { text: "x".repeat(50) }, usage: { ...NO_USAGE("claude-sonnet-5-5"), inputTokens: 100, outputTokens: 10 } };
     });
-    const r = await generateJson({ model: "claude-sonnet-5-5", system: "s", content: "c", schema: z.object({ text: z.string().max(20) }) });
+    const r = await generateJson({ model: "claude-sonnet-5-5", system: "s", content: "c", schema: z.object({ text: z.string().max(20) }), maxTokens: 100, timeoutMs: 1000 });
     expect(r.data.text).toHaveLength(20);
-    expect(r.usage).toEqual({ model: "claude-sonnet-5-5", inputTokens: 100, outputTokens: 10, costMicroUsd: 300 });
+    expect(r.usage).toMatchObject({ model: "claude-sonnet-5-5", inputTokens: 100, outputTokens: 10 });
+    expect(last!.maxTokens).toBe(100);
     expect(last!.jsonSchema).toMatchObject({ additionalProperties: false, required: ["text"] });
     expect(last!.content).toEqual([{ type: "text", text: "c" }]);
   });
 
-  it("rejects answers that don't fit the schema", async () => {
-    setAiCallerForTests(async () => ({ json: { wrong: true }, inputTokens: 1, outputTokens: 1 }));
-    await expect(generateJson({ model: "claude-haiku-5-5", system: "s", content: "c", schema: z.object({ text: z.string() }) })).rejects.toThrow(/didn't fit/);
+  it("rejects answers that don't fit the schema, keeping the billed usage", async () => {
+    setAiCallerForTests(async () => ({ json: { wrong: true }, usage: { ...NO_USAGE("claude-haiku-5-5"), inputTokens: 1, outputTokens: 1 } }));
+    const err = await generateJson({ model: "claude-haiku-5-5", system: "s", content: "c", schema: z.object({ text: z.string() }), maxTokens: 10, timeoutMs: 1000 })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiProviderError);
+    expect((err as AiProviderError).message).toMatch(/didn't fit/);
+    expect((err as AiProviderError).usage.outputTokens).toBe(1);
   });
 });

@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
-import { changeRoleAction, inviteStaffAction, removeMemberAction, saveBusinessAction } from "./actions";
+import { changeRoleAction, inviteStaffAction, removeMemberAction, saveBusinessAction, setAiEnabledAction } from "./actions";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
@@ -113,6 +113,21 @@ export function RemoveMemberButton({ slug, userId, name }: { slug: string; userI
       <input type="hidden" name="userId" value={userId} />
       <SubmitButton variant="ghost" size="sm" pendingText="Removing…">Remove {name}</SubmitButton>
       {state.error && <span role="alert" className="text-caption text-destructive">{state.error}</span>}
+    </form>
+  );
+}
+
+export function AiSwitchForm({ slug, enabled, canTurnOn }: { slug: string; enabled: boolean; canTurnOn: boolean }) {
+  const [state, action] = useActionState<ActionState, FormData>(setAiEnabledAction, {});
+  if (!enabled && !canTurnOn) return <p className="text-label text-muted-foreground">Only an owner can turn AI back on.</p>;
+  return (
+    <form action={action} className="grid gap-3">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      <FormMessage state={state} />
+      <div>
+        <SubmitButton variant={enabled ? "outline" : "default"} pendingText="Saving…">{enabled ? "Turn AI off" : "Turn AI on"}</SubmitButton>
+      </div>
     </form>
   );
 }

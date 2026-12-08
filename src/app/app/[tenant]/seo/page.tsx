@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
-import { aiConfigured, aiSpend } from "@/server/services/ai";
+import { aiConfigured, getAiBalance } from "@/server/services/ai";
+import { formatCredits } from "@/server/ai/credits";
 import { listPages, listSites } from "@/server/services/sites";
 import { contentToPage } from "@/site-engine/content";
 import { seoChecks, seoScore } from "@/site-engine/seo-checks";
@@ -35,7 +36,7 @@ export default async function SeoPage({ params }: PageProps<"/app/[tenant]/seo">
   const editable = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
   const ai = editable && aiConfigured();
   const sites = await listSites(ctx.tenant.id);
-  const spend = ai ? await aiSpend(ctx.tenant.id) : null;
+  const balance = ai ? await getAiBalance(ctx.tenant.id) : null;
 
   const rows = await Promise.all(
     sites.map(async (site) => {
@@ -76,10 +77,10 @@ export default async function SeoPage({ params }: PageProps<"/app/[tenant]/seo">
             action={editable ? <Button asChild><Link href={`/app/${slug}/websites`}>Go to Websites</Link></Button> : undefined}
           />
         )}
-        {ai && spend && (
+        {ai && balance && (
           <p className="text-label text-muted-foreground">
             “Fill in with AI” writes a Google title, description and focus keyword for any of those that are empty, and saves them to the draft.
-            {!ctx.profile.is_platform_admin && ` AI used this month: $${spend.spentUsd.toFixed(2)} of $${spend.limitUsd.toFixed(2)}.`}
+            {` Each page uses about 3 credits. ${formatCredits(balance.availableUnits)} credits available.`}
           </p>
         )}
         {rows.map(({ site, pages, average }) => (

@@ -16,8 +16,10 @@ const serverSchema = publicSchema.extend({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
   // AI features. Without a key the AI buttons are hidden and AI actions say it's not set up.
   ANTHROPIC_API_KEY: z.string().min(20).optional(),
-  /** What one business may spend on AI per calendar month, in US dollars. */
-  AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).max(1000).default(5),
+  /** "true" stops all AI at once, even if the database can't be reached (emergency switch). */
+  AI_DISABLED: z.enum(["true", "false"]).optional(),
+  /** Vercel Cron sends it as a bearer token; jobs refuse to run without it. */
+  CRON_SECRET: z.string().min(16).optional(),
   /** "true" lets business owners use "Build my site with AI"; otherwise only platform admins see it. */
   AI_SITE_BUILDER_FOR_OWNERS: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // Website contact form: spam check (Cloudflare Turnstile) and owner emails (Resend).

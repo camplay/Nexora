@@ -8,6 +8,7 @@ import type { ActionState } from "@/components/forms/form-bits";
 import { requirePlatformAdmin } from "@/server/auth/session";
 import { IMPERSONATION_COOKIE } from "@/server/auth/tenant";
 import { errorMessage, fieldErrors, formToObject } from "@/server/actions";
+import * as aiAdmin from "@/server/services/ai-admin";
 import { createInvitation } from "@/server/services/invitations";
 import { revalidateTenantSites } from "@/server/services/sites";
 import {
@@ -126,4 +127,62 @@ export async function startImpersonationAction(_: ActionState, form: FormData): 
     return { error: errorMessage(e) };
   }
   redirect(`/app/${slug}`);
+}
+
+// ---------------------------------------------------------------- AI credits
+const aiPeriodSchema = z.object({ tenantId: z.uuid(), plan: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/, "Pick a plan.") });
+
+/** Gives a business a one-month AI allowance on a plan (manual until Stripe billing exists). */
+export async function startAiPeriodAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requirePlatformAdmin();
+  const parsed = aiPeriodSchema.safeParse(formToObject(form, ["tenantId", "plan"]));
+  if (!parsed.success) return fieldErrors(parsed.error);
+  try {
+    await aiAdmin.startManualPeriod(parsed.data.tenantId, parsed.data.plan);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  revalidatePath(`/admin/tenants/${parsed.data.tenantId}`);
+  return { ok: true, message: "New monthly allowance started." };
+}
+
+const aiAdjustSchema = z.object({
+  tenantId: z.uuid(),
+  credits: z.coerce.number({ error: "Enter a number of credits." }).refine((n) => n !== 0 && Math.abs(n) <= 100000, "Between -100,000 and 100,000, not 0."),
+  reason: z.string().trim().min(3, "Say why, for the audit log.").max(300),
+});
+
+/** Adds credits (a 12-month lot) or removes unspent ones. Always audited. */
+export async function adjustAiCreditsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requirePlatformAdmin();
+  const parsed = aiAdjustSchema.safeParse(formToObject(form, ["tenantId", "credits", "reason"]));
+  if (!parsed.success) return fieldErrors(parsed.error);
+  try {
+    await aiAdmin.adjustCredits(parsed.data.tenantId, Math.round(parsed.data.credits * 1000), parsed.data.reason);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  revalidatePath(`/admin/tenants/${parsed.data.tenantId}`);
+  return { ok: true, message: parsed.data.credits > 0 ? "Credits added." : "Credits removed." };
+}
+
+const aiSwitchSchema = z.object({
+  tenantId: z.union([z.uuid(), z.literal("all")]),
+  disabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+  reason: z.string().trim().max(300).optional(),
+});
+
+/** Nexora's AI switch for one business, or for every business. */
+export async function setAiDisabledAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requirePlatformAdmin();
+  const parsed = aiSwitchSchema.safeParse(formToObject(form, ["tenantId", "disabled", "reason"]));
+  if (!parsed.success) return fieldErrors(parsed.error);
+  const tenantId = parsed.data.tenantId === "all" ? null : parsed.data.tenantId;
+  try {
+    await aiAdmin.setPlatformAiDisabled(tenantId, parsed.data.disabled, parsed.data.reason);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  revalidatePath(tenantId ? `/admin/tenants/${tenantId}` : "/admin");
+  return { ok: true, message: parsed.data.disabled ? "AI switched off." : "AI switched on." };
 }

@@ -7,6 +7,7 @@ import { requireTenantRole } from "@/server/auth/tenant";
 import { roleAtLeast, MEMBER_ROLES, type MemberRole } from "@/server/auth/roles";
 import { errorMessage, fieldErrors, formToObject } from "@/server/actions";
 import { createInvitation } from "@/server/services/invitations";
+import { setTenantAiEnabled } from "@/server/services/ai-admin";
 import { revalidateTenantSites } from "@/server/services/sites";
 import { recordAuditEvent, removeMember, setMemberRole, updateBusinessProfile, updateTenantName } from "@/server/services/tenants";
 import { blanksToNull, businessProfileSchema, inviteSchema } from "@/lib/validation";
@@ -73,6 +74,19 @@ export async function removeMemberAction(_: ActionState, form: FormData): Promis
     await removeMember(ctx.tenant.id, userId);
     revalidatePath(`/app/${ctx.tenant.slug}/settings`);
     return { ok: true, message: "Removed." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+/** The business's AI switch. Owners and admins can turn AI off; only owners turn it back on. */
+export async function setAiEnabledAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const enable = form.get("enabled") === "true";
+    const ctx = await requireTenantRole(slugOf(form), enable ? "owner" : "admin", { write: true });
+    await setTenantAiEnabled(ctx.tenant.id, enable);
+    revalidatePath(`/app/${ctx.tenant.slug}`, "layout");
+    return { ok: true, message: enable ? "AI is on." : "AI is off. Nothing AI-powered will run until an owner turns it back on." };
   } catch (e) {
     return { error: errorMessage(e) };
   }
