@@ -468,5 +468,29 @@ begin
   end loop;
 end $$;
 
+-- Security hardening (20261208090000) ---------------------------------------------
+select nx_test.as_postgres();
+-- Audit entries: staff can't write them; admins only website/media event names.
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_error(format($$select public.record_audit_event(%L, 'site.updated')$$, (select a from t_ids)),
+  'Staff cannot write audit entries');
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.record_audit_event((select a from t_ids), 'site.updated');
+select nx_test.expect_error(format($$select public.record_audit_event(%L, 'member.removed')$$, (select a from t_ids)),
+  'Owner cannot write non-website audit event names');
+
+-- Platform admin with a verified authenticator app needs aal2.
+select nx_test.as_postgres();
+insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-00000000000a', 'verified');
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+select nx_test.expect_error($$select public.admin_create_tenant('MFA Co', 'mfa-co')$$,
+  'Admin with MFA set up but signed in at aal1 has no admin powers');
+select nx_test.expect_count('select * from public.tenants', 0, 'Admin at aal1 sees no businesses');
+select nx_test.as_postgres();
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000000a', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+set local role authenticated;
+select public.admin_create_tenant('MFA Co', 'mfa-co');
+select nx_test.as_postgres();
+
 select 'ALL TENANT ISOLATION CHECKS PASSED' as result;
 rollback;

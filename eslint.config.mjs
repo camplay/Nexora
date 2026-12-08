@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
         "error",
         {
           paths: [{ name: "@/server/db/admin", message: "The service-role client bypasses RLS. Use createUserClient(), or move this code to src/server/jobs or src/server/integrations." }],
+          // Also catch relative paths (../db/admin, ./admin) to the same file.
+          patterns: [{ group: ["**/db/admin", "./admin", "@/server/db/admin.*"], message: "The service-role client bypasses RLS. Use createUserClient(), or move this code to src/server/jobs or src/server/integrations." }],
         },
       ],
     },

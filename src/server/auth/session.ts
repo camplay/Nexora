@@ -8,7 +8,19 @@ export type Profile = {
   email: string;
   full_name: string | null;
   is_platform_admin: boolean;
+  /** A platform admin who set up an authenticator app but hasn't entered a code this session. */
+  needs_mfa: boolean;
 };
+
+/** Whether the user has a verified authenticator app, and whether this session used it. */
+export const getMfaStatus = cache(async () => {
+  const supabase = await createUserClient();
+  const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  return {
+    enrolled: data?.nextLevel === "aal2",
+    verified: data?.currentLevel === "aal2",
+  };
+});
 
 /** The verified signed-in user (checked with Supabase Auth, not just read from the cookie). */
 export const getCurrentUser = cache(async () => {
@@ -27,7 +39,15 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
     .select("id, email, full_name, is_platform_admin")
     .eq("id", user.id)
     .single();
-  return (data as Profile | null) ?? null;
+  if (!data) return null;
+  const profile = { ...(data as Omit<Profile, "needs_mfa">), needs_mfa: false };
+  // The database refuses admin powers until the code is entered (app.is_platform_admin),
+  // so the app treats the session the same way.
+  if (profile.is_platform_admin) {
+    const mfa = await getMfaStatus();
+    if (mfa.enrolled && !mfa.verified) return { ...profile, is_platform_admin: false, needs_mfa: true };
+  }
+  return profile;
 });
 
 export async function requireProfile(next?: string): Promise<Profile> {
@@ -39,6 +59,7 @@ export async function requireProfile(next?: string): Promise<Profile> {
 /** Platform admin gate. The flag is read from the database on every request. */
 export async function requirePlatformAdmin(): Promise<Profile> {
   const profile = await requireProfile("/admin");
+  if (profile.needs_mfa) redirect("/mfa?next=/admin");
   if (!profile.is_platform_admin) redirect("/");
   return profile;
 }

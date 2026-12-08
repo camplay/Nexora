@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createUserClient } from "@/server/db/server";
+import { getCurrentProfile } from "@/server/auth/session";
 
 /** Sends a signed-in user to the right place: admin console, or their business dashboard. */
 export async function GET(request: NextRequest) {
@@ -8,7 +9,8 @@ export async function GET(request: NextRequest) {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.redirect(new URL("/sign-in", origin));
 
-  const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", auth.user.id).single();
+  const profile = await getCurrentProfile();
+  if (profile?.needs_mfa) return NextResponse.redirect(new URL("/mfa?next=/admin", origin));
   if (profile?.is_platform_admin) return NextResponse.redirect(new URL("/admin", origin));
 
   const { data: membership } = await supabase

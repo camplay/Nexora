@@ -4,12 +4,13 @@ import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listAuditLog, listTenants } from "@/server/services/tenants";
+import { getMfaStatus } from "@/server/auth/session";
 import { AuditTable } from "./audit-table";
 
 export const metadata = { title: "Overview" };
 
 export default async function AdminOverviewPage() {
-  const [tenants, audit] = await Promise.all([listTenants(), listAuditLog({ limit: 10 })]);
+  const [tenants, audit, mfa] = await Promise.all([listTenants(), listAuditLog({ limit: 10 }), getMfaStatus()]);
   const count = (s: string) => tenants.filter((t) => t.status === s).length;
   const stats = [
     { label: "Active businesses", value: count("active") },
@@ -28,6 +29,19 @@ export default async function AdminOverviewPage() {
           </Button>
         }
       />
+      {!mfa.enrolled && (
+        <Card className="mb-4 border-highlight/40">
+          <CardHeader>
+            <CardTitle>Turn on two-step sign-in</CardTitle>
+            <CardDescription>
+              Your account can open every business. Add a code from an authenticator app so a stolen password alone can&apos;t get in.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline"><Link href="/mfa?next=/admin">Set it up</Link></Button>
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label}>

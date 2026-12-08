@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { sendMagicLink, signInWithPassword, type AuthFormState } from "./actions";
 
-export function SignInForm({ next, allowCreate = false, defaultEmail = "" }: { next?: string; allowCreate?: boolean; defaultEmail?: string }) {
-  const [mode, setMode] = useState<"password" | "link">(allowCreate ? "link" : "password");
+export function SignInForm({ next, defaultEmail = "" }: { next?: string; defaultEmail?: string }) {
+  const [mode, setMode] = useState<"password" | "link">("password");
   const [pwState, pwAction, pwPending] = useActionState<AuthFormState, FormData>(signInWithPassword, {});
   const [linkState, linkAction, linkPending] = useActionState<AuthFormState, FormData>(sendMagicLink, {});
   const state = mode === "password" ? pwState : linkState;
@@ -16,7 +16,6 @@ export function SignInForm({ next, allowCreate = false, defaultEmail = "" }: { n
     <div className="space-y-6">
       <form action={mode === "password" ? pwAction : linkAction} className="space-y-4" noValidate>
         <input type="hidden" name="next" value={next ?? ""} />
-        {allowCreate && <input type="hidden" name="allowCreate" value="1" />}
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input id="email" name="email" type="email" autoComplete="email" required defaultValue={defaultEmail} />
@@ -33,15 +32,13 @@ export function SignInForm({ next, allowCreate = false, defaultEmail = "" }: { n
           {mode === "password" ? "Sign in" : "Email me a sign-in link"}
         </Button>
       </form>
-      {!allowCreate && (
-        <button
-          type="button"
-          className="w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-          onClick={() => setMode(mode === "password" ? "link" : "password")}
-        >
-          {mode === "password" ? "Email me a sign-in link instead" : "Sign in with a password instead"}
-        </button>
-      )}
+      <button
+        type="button"
+        className="w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+        onClick={() => setMode(mode === "password" ? "link" : "password")}
+      >
+        {mode === "password" ? "Email me a sign-in link instead" : "Sign in with a password instead"}
+      </button>
     </div>
   );
 }

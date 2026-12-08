@@ -30,7 +30,11 @@ Every business is a **tenant**. Isolation is enforced twice, so a bug in one lay
 ## Invitations
 
 - The server generates a 32-byte random token; only its SHA-256 hash is stored. Links expire after 7 days, work once, and only for the invited email address.
-- New accounts can only be created from an invitation page. The sign-in page never creates users.
+- New accounts can only be created from an invitation page. The sign-in page never creates users (`shouldCreateUser: false` is fixed on the server).
+- After sign-in, the `next` path goes through `safeRedirectPath()` (`src/lib/safe-redirect.ts`), so links can't bounce people to another site.
+- Two-step sign-in: any user can add an authenticator app at `/mfa`. Once a platform admin has one, `app.is_platform_admin()` is false unless the session is at `aal2`, and the app sends them to `/mfa` for a code.
+- Website contact form: requests without an `Origin` header are refused. When Turnstile is configured, only a site's own custom domains that aren't on the Turnstile list skip it.
+- Security headers are set in `next.config.ts`; signed-in screens can't be framed.
 - On the invitation page a new person chooses a password. The server checks the token with the service-role client (`src/server/auth/invite-signup.ts`, the only non-integration file allowed to use it), creates a confirmed account for the email stored on the invitation (never an email from the browser), signs them in, then joins them through `accept_invitation()` as that user. No email link is involved, so it works across browsers and isn't affected by email rate limits.
 
 ## Tests
