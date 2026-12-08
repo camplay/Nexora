@@ -6,7 +6,9 @@ import { createUserClient } from "@/server/db/server";
 import { friendlyDbError } from "@/server/services/invitations";
 import { listMedia } from "@/server/services/media";
 import { getBusinessForSite } from "@/server/services/sites";
-import { AiError, aiConfigured, generateJson, MODELS, type AiUsage } from "@/server/integrations/anthropic";
+import { AiError, AiRefusedError } from "@/server/ai/errors";
+import { aiAvailable, runAi } from "@/server/ai/gateway";
+import { getAiBalance } from "@/server/ai/wallet";
 import { trimToLength } from "@/lib/ai/json-schema";
 import { cleanGeneratedSite, generatedSiteSchema, SITE_SYSTEM_PROMPT, siteBriefPrompt } from "@/lib/ai/site-generation";
 import type { SiteBrief } from "@/lib/ai/site-brief";
@@ -18,42 +20,20 @@ import { PALETTES, parseTheme } from "@/site-engine/theme";
 import type { Business } from "@/site-engine/types";
 
 /**
- * AI features for a business. Every request checks the business's monthly AI allowance
- * first and records what it cost afterwards. Platform admins are not limited.
+ * AI features for a business. Every request goes through the AI gateway, which holds the
+ * business's credits before Claude runs and charges the real cost afterwards.
  */
 
-type Feature = "site_generate" | "field_rewrite" | "seo_suggest" | "alt_text";
-
-export { AiError, aiConfigured };
-
-export async function aiSpend(tenantId: string) {
-  const supabase = await createUserClient();
-  const { data } = await supabase.rpc("ai_spend_this_month", { p_tenant: tenantId });
-  const spentUsd = Number(data ?? 0) / 1_000_000;
-  const limitUsd = serverEnv().AI_MONTHLY_BUDGET_USD;
-  return { spentUsd, limitUsd };
-}
+export { AiError, AiRefusedError, getAiBalance };
+/** Whether AI can run on this deployment at all (key set, not paused). */
+export const aiConfigured = aiAvailable;
 
 /** Whether this person may use "Build my site with AI" (platform admins first, owners once switched on). */
 export function canUseSiteBuilder(ctx: TenantContext) {
-  return aiConfigured() && (ctx.profile.is_platform_admin || serverEnv().AI_SITE_BUILDER_FOR_OWNERS);
+  return aiAvailable() && (ctx.profile.is_platform_admin || serverEnv().AI_SITE_BUILDER_FOR_OWNERS);
 }
 
-async function guard(ctx: TenantContext) {
-  if (!aiConfigured()) throw new AiError("AI isn't set up yet. It turns on once the AI key is added.");
-  if (ctx.profile.is_platform_admin) return;
-  const { spentUsd, limitUsd } = await aiSpend(ctx.tenant.id);
-  if (spentUsd >= limitUsd) throw new AiError("This month's AI allowance is used up. It resets on the 1st.");
-}
-
-async function record(ctx: TenantContext, feature: Feature, usage: AiUsage, metadata: Record<string, string> = {}) {
-  const supabase = await createUserClient();
-  const { error } = await supabase.rpc("record_ai_usage", {
-    p_tenant: ctx.tenant.id, p_feature: feature, p_model: usage.model,
-    p_input: usage.inputTokens, p_output: usage.outputTokens, p_cost: usage.costMicroUsd, p_metadata: metadata,
-  });
-  if (error) throw new Error(friendlyDbError(error.message));
-}
+const user = (ctx: TenantContext) => ({ kind: "user" as const, ctx });
 
 function businessSummary(b: Business) {
   const place = [b.city, b.region].filter(Boolean).join(", ");
@@ -66,13 +46,11 @@ function businessSummary(b: Business) {
 
 /** Writes a full draft website from the questionnaire and saves it. Returns the new site id. */
 export async function generateSite(ctx: TenantContext, brief: SiteBrief) {
-  await guard(ctx);
   const [business, media] = await Promise.all([getBusinessForSite(ctx.tenant.id), listMedia(ctx.tenant.id)]);
   // Claude looks at the newest photos so it can place them sensibly and describe them.
   const photos = media.slice(0, 10).map((m) => ({ url: m.url }));
   const ask = (withPhotos: typeof photos) =>
-    generateJson({
-      model: MODELS.site,
+    runAi(user(ctx), "site_generate", {
       system: SITE_SYSTEM_PROMPT,
       content: [
         { type: "text", text: siteBriefPrompt(brief, { ...business, name: brief.name }, withPhotos) },
@@ -82,7 +60,6 @@ export async function generateSite(ctx: TenantContext, brief: SiteBrief) {
         ]),
       ],
       schema: generatedSiteSchema,
-      maxTokens: 32000,
       effort: "medium",
     });
   let result;
@@ -90,12 +67,12 @@ export async function generateSite(ctx: TenantContext, brief: SiteBrief) {
     result = await ask(photos);
   } catch (e) {
     // A photo Claude can't open shouldn't sink the whole site: try once more without photos.
-    if (!photos.length || !(e instanceof AiError)) throw e;
+    // (Credit refusals are final: retrying wouldn't change the balance.)
+    if (!photos.length || !(e instanceof AiError) || e instanceof AiRefusedError) throw e;
     photos.length = 0;
     result = await ask(photos);
   }
-  const { data, usage } = result;
-  await record(ctx, "site_generate", usage);
+  const { data } = result;
   const clean = cleanGeneratedSite(data, new Set(photos.map((p) => p.url)));
   const palette = PALETTES.find((p) => p.key === clean.palette) ?? PALETTES[0];
   const theme = parseTheme({ colors: palette.colors, fonts: clean.fonts });
@@ -132,11 +109,9 @@ export async function rewriteField(
   ctx: TenantContext,
   input: { sectionType: SectionType; fieldLabel: string; value: string; max: number; instruction: RewriteInstruction; section: Record<string, unknown> },
 ) {
-  await guard(ctx);
   const business = await getBusinessForSite(ctx.tenant.id);
   const sectionDef = SECTIONS[input.sectionType];
-  const { data, usage } = await generateJson({
-    model: MODELS.edit,
+  const { data } = await runAi(user(ctx), "field_rewrite", {
     system:
       "You edit one field of a small local business's website. Return only the new text for that field in \"text\". " +
       "Use only facts from the business details, the block's other fields and the current text; never invent reviews, prices, awards, licenses, years in business or guarantees. " +
@@ -150,10 +125,8 @@ export async function rewriteField(
       `\nTask: ${REWRITE_INSTRUCTIONS[input.instruction].prompt}`,
     ].join("\n"),
     schema: rewriteSchema,
-    maxTokens: 2000,
     effort: "low",
   });
-  await record(ctx, "field_rewrite", usage, { section: input.sectionType });
   return trimToLength(data.text.trim(), input.max);
 }
 
@@ -169,10 +142,8 @@ const seoSuggestionSchema = z.object({
 export type SeoSuggestion = z.output<typeof seoSuggestionSchema>;
 
 export async function suggestPageSeo(ctx: TenantContext, page: { title: string; path: string; sections: ParsedSection[]; focusKeyword: string }, siteName: string) {
-  await guard(ctx);
   const business = await getBusinessForSite(ctx.tenant.id);
-  const { data, usage } = await generateJson({
-    model: MODELS.edit,
+  const { data } = await runAi(user(ctx), "seo_suggest", {
     system:
       "You are a local SEO specialist. Suggest search settings for one page of a small local business website. " +
       "title: the Google title, 30 to 60 characters, leading with the main service and town; the site name is added after it automatically, so don't include it. " +
@@ -188,10 +159,8 @@ export async function suggestPageSeo(ctx: TenantContext, page: { title: string; 
       `\nPage text:\n${pageText(page.sections).slice(0, 8000)}`,
     ].join("\n"),
     schema: seoSuggestionSchema,
-    maxTokens: 1500,
     effort: "low",
   });
-  await record(ctx, "seo_suggest", usage, { path: page.path });
   return {
     title: trimToLength(data.title.trim(), 70),
     description: trimToLength(data.description.trim(), 300),
@@ -203,10 +172,8 @@ export async function suggestPageSeo(ctx: TenantContext, page: { title: string; 
 
 /** A short description of one photo for screen readers and Google. */
 export async function describeImage(ctx: TenantContext, url: string, context: string) {
-  await guard(ctx);
   const business = await getBusinessForSite(ctx.tenant.id);
-  const { data, usage } = await generateJson({
-    model: MODELS.fast,
+  const { data } = await runAi(user(ctx), "alt_text", {
     system:
       "Write alt text for a photo on a local business website: one plain sentence under 125 characters describing what is visible, " +
       "useful to someone who can't see it. Mention the kind of work shown when it's clear. Don't start with \"Image of\" or \"Photo of\". Return it in \"text\".",
@@ -215,8 +182,6 @@ export async function describeImage(ctx: TenantContext, url: string, context: st
       { type: "text", text: `${businessSummary(business)}\nWhere the photo appears: ${context}` },
     ],
     schema: rewriteSchema,
-    maxTokens: 500,
   });
-  await record(ctx, "alt_text", usage);
   return trimToLength(data.text.trim(), 200);
 }

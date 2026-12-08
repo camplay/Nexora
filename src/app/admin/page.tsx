@@ -6,11 +6,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listAuditLog, listTenants } from "@/server/services/tenants";
 import { getMfaStatus } from "@/server/auth/session";
 import { AuditTable } from "./audit-table";
+import { AiSwitchForm } from "./tenants/[id]/ai-forms";
+import { getPlatformAiEnabled } from "@/server/services/ai-admin";
 
 export const metadata = { title: "Overview" };
 
 export default async function AdminOverviewPage() {
-  const [tenants, audit, mfa] = await Promise.all([listTenants(), listAuditLog({ limit: 10 }), getMfaStatus()]);
+  const [tenants, audit, mfa, aiOn] = await Promise.all([listTenants(), listAuditLog({ limit: 10 }), getMfaStatus(), getPlatformAiEnabled()]);
   const count = (s: string) => tenants.filter((t) => t.status === s).length;
   const stats = [
     { label: "Active businesses", value: count("active") },
@@ -52,6 +54,15 @@ export default async function AdminOverviewPage() {
           </Card>
         ))}
       </div>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>AI for every business</CardTitle>
+          <CardDescription>
+            {aiOn ? "AI is on. Turning it off stops every AI request on the platform at once." : "AI is off for every business."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent><AiSwitchForm tenantId="all" disabled={!aiOn} label="for everyone" /></CardContent>
+      </Card>
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Recent activity</CardTitle>

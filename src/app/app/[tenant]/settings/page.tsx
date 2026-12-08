@@ -6,7 +6,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getWorkspaceContext } from "@/lib/workspace";
 import { ROLE_LABELS, roleAtLeast, type MemberRole } from "@/server/auth/roles";
 import { getBusinessProfile, listMembers, listPendingInvitations } from "@/server/services/tenants";
-import { BusinessForm, InviteStaffForm, MemberRoleControl, RemoveMemberButton } from "./forms";
+import { AiSwitchForm, BusinessForm, InviteStaffForm, MemberRoleControl, RemoveMemberButton } from "./forms";
+import { formatCredits } from "@/server/ai/credits";
+import { getAiBalance } from "@/server/ai/wallet";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -20,11 +22,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
 
   const isAdmin = roleAtLeast(ctx.role, "admin");
   const isOwner = roleAtLeast(ctx.role, "owner");
-  const [profile, members, invites] = await Promise.all([
+  const [profile, members, invites, ai] = await Promise.all([
     getBusinessProfile(ctx.tenant.id),
     listMembers(ctx.tenant.id),
     isAdmin ? listPendingInvitations(ctx.tenant.id) : Promise.resolve([]),
+    getAiBalance(ctx.tenant.id),
   ]);
+  const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: ctx.tenant.timezone });
 
   return (
     <PageContainer>
@@ -78,6 +82,47 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
             {isAdmin && ctx.canWrite && <InviteStaffForm slug={slug} canInviteOwner={isOwner} />}
           </CardContent>
         </Card>
+        {ai && (
+          <Card>
+            <CardHeader>
+              <CardTitle>AI</CardTitle>
+              <CardDescription>
+                {ai.enabled
+                  ? "AI features use credits from your plan's monthly allowance first, then any added credits. Nothing is ever charged automatically."
+                  : ai.switchedOffByBusiness
+                    ? "AI is switched off for this business. Nothing AI-powered will run."
+                    : "AI is paused by Nexora right now."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-body">
+                <dt className="text-muted-foreground">Credits available</dt>
+                <dd className="tabular-nums">{formatCredits(ai.availableUnits)}</dd>
+                {ai.allowanceUnits != null && ai.periodGrantedUnits != null && ai.periodGrantedUnits > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Monthly allowance left</dt>
+                    <dd className="tabular-nums">
+                      {formatCredits(ai.allowanceUnits)} of {formatCredits(ai.periodGrantedUnits)}
+                      {ai.periodEnd && <span className="text-muted-foreground"> · refills {dateFmt.format(new Date(ai.periodEnd))}</span>}
+                    </dd>
+                  </>
+                )}
+                {ai.lotUnits != null && ai.lotUnits > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Added credits</dt>
+                    <dd className="tabular-nums">
+                      {formatCredits(ai.lotUnits)}
+                      {ai.nextLotExpiry && <span className="text-muted-foreground"> · first expiry {dateFmt.format(new Date(ai.nextLotExpiry))}</span>}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              {isAdmin && ctx.canWrite && (ai.enabled || ai.switchedOffByBusiness) && (
+                <AiSwitchForm slug={slug} enabled={!ai.switchedOffByBusiness} canTurnOn={isOwner} />
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </PageContainer>
   );

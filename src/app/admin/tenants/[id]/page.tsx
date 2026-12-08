@@ -7,6 +7,9 @@ import { getBusinessProfile, getTenantById, listAuditLog, listMembers, listPendi
 import { AuditTable } from "../../audit-table";
 import { TenantStatusBadge, formatDateTime } from "../../status";
 import { EditTenantForm, ImpersonateForm, InviteForm, StatusForm } from "./forms";
+import { AiAdjustForm, AiPeriodForm, AiSwitchForm } from "./ai-forms";
+import { formatCredits } from "@/server/ai/credits";
+import { getTenantAiAdmin } from "@/server/services/ai-admin";
 
 export const metadata = { title: "Business" };
 
@@ -18,12 +21,17 @@ export default async function TenantDetailPage({ params, searchParams }: {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const tenant = await getTenantById(id);
   if (!tenant) notFound();
-  const [profile, members, invites, audit] = await Promise.all([
+  const [profile, members, invites, audit, ai] = await Promise.all([
     getBusinessProfile(id),
     listMembers(id),
     listPendingInvitations(id),
     listAuditLog({ tenantId: id, limit: 25 }),
+    getTenantAiAdmin(id),
   ]);
+  const w = ai.wallet;
+  const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(micro < 10_000 ? 4 : 2)}`;
+  // 1 unit = 10 micro-dollars of credit value.
+  const periodValueMicro = ai.periodCreditUnits * 10;
 
   return (
     <PageContainer>
@@ -84,11 +92,70 @@ export default async function TenantDetailPage({ params, searchParams }: {
             </CardContent>
           </Card>
           <Card>
+            <CardHeader>
+              <CardTitle>AI usage</CardTitle>
+              <CardDescription>The last 15 AI requests. Provider cost is visible to platform admins only.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {ai.recent.length === 0 ? (
+                <p className="text-body text-muted-foreground">No AI requests yet.</p>
+              ) : (
+                <Table stack>
+                  <TableHeader>
+                    <TableRow><TableHead>When</TableHead><TableHead>Feature</TableHead><TableHead>Result</TableHead><TableHead>Credits</TableHead><TableHead>Provider cost</TableHead></TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {ai.recent.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="tabular-nums">{formatDateTime(r.created_at)}</TableCell>
+                        <TableCell>{r.feature}<span className="block text-caption text-muted-foreground">{r.model}{r.funding === "internal" ? " · paid by Nexora" : ""}</span></TableCell>
+                        <TableCell>{r.status}{(r.reject_reason || r.error_code) && <span className="block text-caption text-muted-foreground">{r.reject_reason ?? r.error_code}</span>}</TableCell>
+                        <TableCell className="tabular-nums">{formatCredits(r.credit_units)}</TableCell>
+                        <TableCell className="tabular-nums">{r.cost_micro_usd == null ? "None" : usd(r.cost_micro_usd)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
             <CardHeader><CardTitle>Activity</CardTitle></CardHeader>
             <CardContent><AuditTable rows={audit} showTenant={false} /></CardContent>
           </Card>
         </div>
         <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>AI credits</CardTitle>
+              <CardDescription>
+                {w?.plan_key
+                  ? `${ai.plans.find((p) => p.key === w.plan_key)?.name ?? w.plan_key} plan${w.period_end ? `, renews ${formatDateTime(w.period_end)}` : ""}${w.period_source === "manual" ? " (assigned by hand)" : ""}.`
+                  : "No plan yet, so AI requests are refused unless credits are added."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-6">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-body">
+                <dt className="text-muted-foreground">Allowance left</dt>
+                <dd className="tabular-nums">{formatCredits(w?.allowance_units ?? 0)} of {formatCredits(w?.period_granted_units ?? 0)}</dd>
+                <dt className="text-muted-foreground">Added credits</dt>
+                <dd className="tabular-nums">{formatCredits(ai.lotUnits)}</dd>
+                <dt className="text-muted-foreground">On hold now</dt>
+                <dd className="tabular-nums">{formatCredits(w?.held_units ?? 0)}</dd>
+                <dt className="text-muted-foreground">This period</dt>
+                <dd className="tabular-nums">{formatCredits(ai.periodCreditUnits)} credits ({usd(periodValueMicro)}) for {usd(ai.periodCostMicroUsd)} of Claude</dd>
+              </dl>
+              <AiPeriodForm tenantId={tenant.id} current={w?.plan_key ?? null} plans={ai.plans.map((p) => ({ key: p.key, name: p.name, credits: formatCredits(p.ai_monthly_units) }))} />
+              <AiAdjustForm tenantId={tenant.id} />
+              <div className="grid gap-2">
+                {ai.settings && !ai.settings.enabled && <p className="text-label text-muted-foreground">The business has switched its own AI off.</p>}
+                {ai.settings?.platform_disabled && ai.settings.platform_disabled_reason && (
+                  <p className="text-label text-muted-foreground">Switched off by Nexora: {ai.settings.platform_disabled_reason}</p>
+                )}
+                <AiSwitchForm tenantId={tenant.id} disabled={Boolean(ai.settings?.platform_disabled)} label={`for ${tenant.name}`} />
+              </div>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Support access</CardTitle>
