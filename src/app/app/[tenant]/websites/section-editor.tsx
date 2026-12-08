@@ -11,6 +11,7 @@ import type { FieldDef } from "@/site-engine/fields";
 import { SECTIONS, SECTION_TYPES, newSection, parseSection, type SectionType, type StoredSection } from "@/site-engine/registry";
 import { savePageSectionsAction } from "./actions";
 import { selectClass } from "./forms";
+import { ImagePicker, MediaProvider } from "./image-picker";
 
 type Data = Record<string, unknown>;
 
@@ -47,6 +48,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
   const patch = (id: string, fn: (s: StoredSection) => StoredSection) => update(sections.map((s) => (s.id === id ? fn(s) : s)));
 
   return (
+    <MediaProvider value={slug}>
     <div className="grid gap-4">
       {sections.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-body text-muted-foreground">This page has no blocks yet. Add one below.</p>}
       <ol className="grid gap-3">
@@ -131,6 +133,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
         </form>
       )}
     </div>
+    </MediaProvider>
   );
 }
 
@@ -167,8 +170,8 @@ function FieldInput({ field, value, onChange, id }: { field: FieldDef; value: un
       return (
         <div className="grid gap-1.5">
           <Label htmlFor={id}>{field.label}</Label>
-          <Input id={id} type="url" value={String(value ?? "")} placeholder="https://" onChange={(e) => onChange(e.target.value)} />
-          <p className="text-caption text-muted-foreground">{field.help ?? "A full https:// image link. Uploads arrive with the image library."}</p>
+          <ImagePicker id={id} value={String(value ?? "")} onChange={onChange} />
+          <p className="text-caption text-muted-foreground">{field.help ?? "Upload a photo, pick one from your library, or paste a full https:// link."}</p>
         </div>
       );
     case "link": {
