@@ -9,6 +9,7 @@ import { requirePlatformAdmin } from "@/server/auth/session";
 import { IMPERSONATION_COOKIE } from "@/server/auth/tenant";
 import { errorMessage, fieldErrors, formToObject } from "@/server/actions";
 import { createInvitation } from "@/server/services/invitations";
+import { revalidateTenantSites } from "@/server/services/sites";
 import {
   createTenant,
   getTenantById,
@@ -63,6 +64,8 @@ export async function updateTenantAction(_: ActionState, form: FormData): Promis
       timezone: basics.data.timezone,
     });
     await updateBusinessProfile(basics.data.tenantId, blanksToNull(profile.data));
+    // Websites show the business name and contact details, so refresh their cached copies.
+    await revalidateTenantSites(basics.data.tenantId);
   } catch (e) {
     return { error: errorMessage(e) };
   }
@@ -76,6 +79,8 @@ export async function setTenantStatusAction(_: ActionState, form: FormData): Pro
   if (!parsed.success) return fieldErrors(parsed.error);
   try {
     await setTenantStatus(parsed.data.tenantId, parsed.data.status, parsed.data.reason);
+    // A suspended or cancelled business's website goes offline straight away.
+    await revalidateTenantSites(parsed.data.tenantId);
   } catch (e) {
     return { error: errorMessage(e) };
   }

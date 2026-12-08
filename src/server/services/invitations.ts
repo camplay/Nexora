@@ -39,5 +39,10 @@ export function friendlyDbError(message: string) {
   if (message.includes("at least one owner")) return "A business must keep at least one owner.";
   if (message.includes("different email")) return "This invitation was sent to a different email address.";
   if (message.includes("invalid or expired")) return "This invitation is no longer valid. Ask for a new one.";
+  if (message.includes("sites_slug_key")) return "That site address is already taken.";
+  if (message.includes("pages_site_id_path_key")) return "Another page already uses that address.";
+  if (message.includes("domains_hostname_key")) return "That domain is already connected to a site.";
+  if (message.includes("domains_hostname_check")) return "That doesn't look like a domain name.";
+  if (message.includes("row-level security")) return "You don't have permission to do that.";
   return "Something went wrong. Please try again.";
 }

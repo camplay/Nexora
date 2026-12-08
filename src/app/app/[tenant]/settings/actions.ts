@@ -7,6 +7,7 @@ import { requireTenantRole } from "@/server/auth/tenant";
 import { roleAtLeast, MEMBER_ROLES, type MemberRole } from "@/server/auth/roles";
 import { errorMessage, fieldErrors, formToObject } from "@/server/actions";
 import { createInvitation } from "@/server/services/invitations";
+import { revalidateTenantSites } from "@/server/services/sites";
 import { recordAuditEvent, removeMember, setMemberRole, updateBusinessProfile, updateTenantName } from "@/server/services/tenants";
 import { blanksToNull, businessProfileSchema, inviteSchema } from "@/lib/validation";
 
@@ -25,6 +26,7 @@ export async function saveBusinessAction(_: ActionState, form: FormData): Promis
     if (!parsed.success) return fieldErrors(parsed.error);
     await updateTenantName(ctx.tenant.id, name.data);
     await updateBusinessProfile(ctx.tenant.id, blanksToNull(parsed.data));
+    await revalidateTenantSites(ctx.tenant.id);
     if (ctx.impersonationId) {
       await recordAuditEvent({ tenantId: ctx.tenant.id, action: "business.updated", impersonationId: ctx.impersonationId });
     }
