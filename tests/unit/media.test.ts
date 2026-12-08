@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extensionFor, fitWithin, formatBytes, MEDIA_MAX_DIMENSION } from "@/lib/media";
+import { encodeTargets, extensionFor, fitWithin, formatBytes, MEDIA_MAX_DIMENSION } from "@/lib/media";
 
 describe("image library helpers", () => {
   it("scales big photos down to fit, keeping the shape", () => {
@@ -14,6 +14,10 @@ describe("image library helpers", () => {
     expect(extensionFor("image/webp")).toBe("webp");
     expect(extensionFor("image/svg+xml")).toBeNull();
     expect(extensionFor("text/html")).toBeNull();
+  });
+  it("falls back to JPEG (or PNG for PNGs) when the browser can't write WebP", () => {
+    expect(encodeTargets("image/jpeg")).toEqual(["image/webp", "image/jpeg"]);
+    expect(encodeTargets("image/png")).toEqual(["image/webp", "image/png"]);
   });
   it("formats sizes", () => {
     expect(formatBytes(512)).toBe("512 B");

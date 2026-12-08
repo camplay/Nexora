@@ -35,6 +35,11 @@ export function formatBytes(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** Formats to try when re-encoding, best first. */
+export function encodeTargets(sourceType: string) {
+  return ["image/webp", sourceType === "image/png" ? "image/png" : "image/jpeg"];
+}
+
 /**
  * Browser only. Shrinks large photos and converts them to WebP so pages load fast.
  * Animated GIFs are kept as they are. Returns the original when converting doesn't help.
@@ -46,7 +51,7 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; type: stri
     if (file.size > MEDIA_MAX_BYTES) throw new Error("That GIF is over 5 MB. Choose a smaller one.");
     return { blob: file, type: file.type, ext };
   }
-  let out: Blob | null = null;
+  let out: { blob: Blob; type: string; ext: MediaExtension } | null = null;
   try {
     const bitmap = await createImageBitmap(file);
     const size = fitWithin(bitmap.width, bitmap.height);
@@ -55,13 +60,20 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; type: stri
     canvas.height = size.height;
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0, size.width, size.height);
     bitmap.close();
-    out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
-    if (out && out.type !== "image/webp") out = null; // browser can't write WebP
-    if (out && !size.scaled && out.size >= file.size) out = null; // original is already smaller
+    // WebP first. Safari on iPhone can't write WebP, so fall back to JPEG (or PNG for PNGs,
+    // which may have see-through areas).
+    for (const type of encodeTargets(file.type)) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));
+      if (blob && blob.type === type) {
+        out = { blob, type, ext: extensionFor(type)! };
+        break;
+      }
+    }
+    if (out && !size.scaled && out.blob.size >= file.size) out = null; // original is already smaller
   } catch {
     out = null;
   }
-  if (out) return { blob: out, type: "image/webp", ext: "webp" };
+  if (out) return out;
   if (file.size > MEDIA_MAX_BYTES) throw new Error("That image is over 5 MB and couldn't be shrunk. Choose a smaller one.");
   return { blob: file, type: file.type, ext };
 }
