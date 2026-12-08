@@ -225,10 +225,12 @@ end $$;
 
 -- Platform admin: sees everything, impersonation is audited ---------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
-select nx_test.expect_count('select * from public.tenants', 2, 'Admin sees all tenants');
+select nx_test.expect_count(format('select * from public.tenants where id in (%L, %L)', (select a from t_ids), (select b from t_ids)), 2,
+  'Admin sees both tenants');
 select public.start_impersonation((select b from t_ids), 'support request');
 select nx_test.as_postgres();
-select nx_test.expect_count($$select * from public.audit_log where action = 'impersonation.started'$$, 1, 'Impersonation is audited');
+select nx_test.expect_count(format($$select * from public.audit_log where action = 'impersonation.started' and tenant_id = %L$$, (select b from t_ids)), 1,
+  'Impersonation is audited');
 
 -- Anonymous visitors see nothing ------------------------------------------------
 set local role anon;
