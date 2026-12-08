@@ -24,7 +24,7 @@ export default async function TenantsPage() {
       ) : (
         <Card>
           <CardContent>
-            <Table>
+            <Table stack>
               <TableHeader>
                 <TableRow>
                   <TableHead>Business</TableHead>

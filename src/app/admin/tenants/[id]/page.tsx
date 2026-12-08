@@ -55,7 +55,7 @@ export default async function TenantDetailPage({ params, searchParams }: {
               {members.length === 0 ? (
                 <p className="text-body text-muted-foreground">No one has joined yet.</p>
               ) : (
-                <Table>
+                <Table stack>
                   <TableHeader>
                     <TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead></TableRow>
                   </TableHeader>

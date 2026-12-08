@@ -37,7 +37,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-            {site.status === "live" && <a href={live} target="_blank" rel="noreferrer" className="text-info-ink hover:underline">{live}</a>}
+            {site.status === "live" && <a href={live} target="_blank" rel="noreferrer" className="break-all text-info-ink hover:underline">{live}</a>}
           </span>
         }
         actions={
@@ -47,8 +47,15 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           </>
         }
       />
-      <div className="grid gap-6">
-        <Card>
+      <nav aria-label="Website sections" className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <ul className="flex gap-2 whitespace-nowrap">
+          {[["publish", "Publish"], ["pages", "Pages"], ["design", "Design"], ["settings", "Settings"], ["domains", "Domains"]].map(([id, label]) => (
+            <li key={id}><a href={`#${id}`} className="inline-flex h-8 items-center rounded-full border bg-card px-3 text-label font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">{label}</a></li>
+          ))}
+        </ul>
+      </nav>
+      <div className="grid grid-cols-1 gap-6">
+        <Card id="publish" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Publish</CardTitle>
             <CardDescription>
@@ -62,13 +69,13 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardContent><PublishControls slug={slug} siteId={site.id} status={site.status} editable={editable} /></CardContent>
         </Card>
 
-        <Card>
+        <Card id="pages" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Pages</CardTitle>
             <CardDescription>The order here is the order in your site menu.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
-            <Table>
+            <Table stack>
               <TableHeader>
                 <TableRow><TableHead>Page</TableHead><TableHead>Address</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
               </TableHeader>
@@ -92,7 +99,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="design" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Design</CardTitle>
             <CardDescription>Colors, fonts and logo for the whole site.</CardDescription>
@@ -100,7 +107,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardContent><DesignForm slug={slug} siteId={site.id} theme={parseTheme(site.theme)} editable={editable} /></CardContent>
         </Card>
 
-        <Card>
+        <Card id="settings" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Site settings</CardTitle>
             <CardDescription>Header, footer and defaults for Google.</CardDescription>
@@ -108,7 +115,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardContent><SiteSettingsForm slug={slug} siteId={site.id} name={site.name} settings={parseSettings(site.settings)} editable={editable} /></CardContent>
         </Card>
 
-        <Card>
+        <Card id="domains" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Domains</CardTitle>
             <CardDescription>
@@ -122,7 +129,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           </CardHeader>
           <CardContent className="grid gap-6">
             {domains.length > 0 && (
-              <Table>
+              <Table stack>
                 <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>
                   {domains.map((d) => (

@@ -45,7 +45,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
             <CardDescription>Owners manage billing and roles. Admins manage settings and invite staff. Staff work with customers. Viewers can only look.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
-            <Table>
+            <Table stack>
               <TableHeader>
                 <TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
               </TableHeader>

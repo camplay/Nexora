@@ -15,14 +15,14 @@ export function OverviewDashboard({ data, basePath }: { data: DashboardOverview;
         ))}
       </section>
 
-      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <TrafficChart data={data.daily} />
         </div>
         <PipelineCard stages={data.pipeline} href={`${basePath}/leads`} />
       </div>
 
-      <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:gap-6 lg:grid-cols-2 xl:grid-cols-3">
         <ActivityFeed items={data.activity} href={`${basePath}/contacts`} />
         <BookingsCard bookings={data.bookings} href={`${basePath}/appointments`} />
         <MessagesCard messages={data.messages} href={`${basePath}/conversations`} />

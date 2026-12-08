@@ -7,13 +7,13 @@ export function canonicalUrl(site: RenderSite, path: string) {
   return path ? `${base}/${path}` : base || "/";
 }
 
-export function pageTitle(site: RenderSite, page: RenderPage) {
+export function pageTitle(site: Pick<RenderSite, "name" | "settings">, page: Pick<RenderPage, "path" | "title" | "seo">) {
   const own = page.seo.title || (page.path === "" ? site.name : page.title);
   const suffix = site.settings.seo.titleSuffix || (page.path === "" ? "" : site.name);
   return suffix && !own.includes(suffix) ? `${own} | ${suffix}` : own;
 }
 
-function firstText(page: RenderPage) {
+function firstText(page: Pick<RenderPage, "sections">) {
   for (const s of page.sections) {
     if (s.hidden) continue;
     if (s.type === "hero" && s.data.subheading) return s.data.subheading;
@@ -22,7 +22,7 @@ function firstText(page: RenderPage) {
   return "";
 }
 
-export function pageDescription(site: RenderSite, page: RenderPage) {
+export function pageDescription(site: Pick<RenderSite, "settings">, page: Pick<RenderPage, "path" | "seo" | "sections">) {
   const d = page.seo.description || (page.path === "" ? site.settings.seo.description : "") || firstText(page) || site.settings.seo.description;
   return d.length > 300 ? `${d.slice(0, 297)}…` : d;
 }
@@ -33,13 +33,20 @@ export function buildMetadata(site: RenderSite, page: RenderPage): Metadata {
   const description = pageDescription(site, page) || undefined;
   const ogImage = page.seo.ogImage || site.settings.seo.ogImage || undefined;
   const noindex = site.preview || page.noindex;
+  const shareTitle = page.seo.ogTitle || title;
+  const shareDescription = page.seo.ogDescription || description;
+  const { googleVerification, bingVerification } = site.settings.seo;
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical: url },
+    alternates: { canonical: page.seo.canonical || url },
     robots: noindex ? { index: false, follow: false } : { index: true, follow: true },
-    openGraph: { type: "website", url, title, description, siteName: site.name, images: ogImage ? [{ url: ogImage }] : undefined },
-    twitter: { card: ogImage ? "summary_large_image" : "summary", title, description, images: ogImage ? [ogImage] : undefined },
+    verification:
+      googleVerification || bingVerification
+        ? { google: googleVerification || undefined, other: bingVerification ? { "msvalidate.01": bingVerification } : undefined }
+        : undefined,
+    openGraph: { type: "website", url, title: shareTitle, description: shareDescription, siteName: site.name, images: ogImage ? [{ url: ogImage }] : undefined },
+    twitter: { card: ogImage ? "summary_large_image" : "summary", title: shareTitle, description: shareDescription, images: ogImage ? [ogImage] : undefined },
     icons: site.theme.logoUrl ? { icon: site.theme.logoUrl } : undefined,
     applicationName: site.name,
     other: { "theme-color": site.theme.colors.primary },
