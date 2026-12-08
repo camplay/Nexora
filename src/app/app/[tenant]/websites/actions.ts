@@ -8,6 +8,7 @@ import { ForbiddenError, requireTenantRole, type TenantContext } from "@/server/
 import { errorMessage, fieldErrors } from "@/server/actions";
 import { recordAuditEvent } from "@/server/services/tenants";
 import * as sites from "@/server/services/sites";
+import * as vercel from "@/server/services/vercel-domains";
 import { slugSchema } from "@/lib/validation";
 import { parseSections, type StoredSection } from "@/site-engine/registry";
 import { pagePathSchema, pageSeoSchema, siteSettingsSchema } from "@/site-engine/settings";
@@ -246,9 +247,29 @@ export async function addDomainAction(_: ActionState, form: FormData): Promise<A
     const { ctx, site } = await adminSiteContext(form);
     const hostname = hostnameSchema.safeParse(form.get("hostname"));
     if (!hostname.success) return fieldErrors(hostname.error);
-    await sites.addDomain(site, hostname.data, bool(form, "primary"));
+    const domain = await sites.addDomain(site, hostname.data, bool(form, "primary"));
+    const check = await vercel.connectDomain(domain.hostname);
+    if (check) await sites.saveDomainCheck(domain.id, check);
     revalidatePath(`${base(ctx)}/${site.id}`);
-    return { ok: true, message: `${hostname.data} added. Point its DNS at Vercel and add it to the Vercel project to finish.` };
+    if (!check) return { ok: true, message: `${domain.hostname} saved. Automatic setup is off until the Vercel token is set, so add it in Vercel by hand.` };
+    if (check.status === "failed") return { error: `${domain.hostname} was saved, but Vercel didn't accept it. ${check.message}` };
+    return { ok: true, message: check.status === "active" ? `${domain.hostname} is connected.` : `${domain.hostname} added. Add the DNS records shown below at the domain's registrar.` };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function checkDomainAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await adminSiteContext(form);
+    const domainId = z.uuid().parse(form.get("domainId"));
+    const domain = (await sites.listDomains(site.id)).find((d) => d.id === domainId);
+    if (!domain) return { error: "That domain wasn't found." };
+    const check = await vercel.checkDomain(domain.hostname);
+    if (!check) return { error: "Automatic setup is off until the Vercel token is set." };
+    await sites.saveDomainCheck(domain.id, check);
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return check.status === "failed" ? { error: check.message } : { ok: true, message: check.message };
   } catch (e) {
     return { error: errorMessage(e) };
   }
@@ -257,7 +278,11 @@ export async function addDomainAction(_: ActionState, form: FormData): Promise<A
 export async function removeDomainAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
     const { ctx, site } = await adminSiteContext(form);
-    await sites.removeDomain(site, z.uuid().parse(form.get("domainId")));
+    const domainId = z.uuid().parse(form.get("domainId"));
+    const domain = (await sites.listDomains(site.id)).find((d) => d.id === domainId);
+    if (!domain) return { error: "That domain wasn't found." };
+    await vercel.disconnectDomain(domain.hostname);
+    await sites.removeDomain(site, domain.id);
     revalidatePath(`${base(ctx)}/${site.id}`);
     return { ok: true, message: "Domain removed." };
   } catch (e) {

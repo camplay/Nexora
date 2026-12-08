@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { createUserClient } from "@/server/db/server";
 import { friendlyDbError } from "@/server/services/invitations";
 import { siteKeyTag, siteTag, sitesDomain } from "@/site-engine/data";
+import type { DomainCheck } from "./vercel-domains";
 import { newSection, type StoredSection } from "@/site-engine/registry";
 import { parseSettings, type PageSeo, type SiteSettings } from "@/site-engine/settings";
 import { PALETTES, parseTheme, type SiteTheme } from "@/site-engine/theme";
@@ -39,7 +40,8 @@ export type PageRow = {
   published_version_id: string | null;
   updated_at: string;
 };
-export type DomainRow = { id: string; site_id: string; hostname: string; is_primary: boolean; status: string; verified_at: string | null; created_at: string };
+export type DomainDetail = { message?: string; records?: { type: string; name: string; value: string; why: string }[]; checked_at?: string };
+export type DomainRow = { id: string; site_id: string; hostname: string; is_primary: boolean; status: "pending" | "active" | "failed"; status_detail: DomainDetail; verified_at: string | null; created_at: string };
 
 const SITE_COLUMNS = "id, tenant_id, name, slug, status, theme, settings, published_theme, published_settings, published_at, updated_at";
 const PAGE_COLUMNS = "id, site_id, path, title, seo, noindex, show_in_nav, position, sections, published_version_id, updated_at";
@@ -255,7 +257,7 @@ export async function restoreVersion(versionId: string) {
 
 export async function listDomains(siteId: string) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase.from("domains").select("id, site_id, hostname, is_primary, status, verified_at, created_at").eq("site_id", siteId).order("created_at");
+  const { data, error } = await supabase.from("domains").select("id, site_id, hostname, is_primary, status, status_detail, verified_at, created_at").eq("site_id", siteId).order("created_at");
   fail(error);
   return (data ?? []) as DomainRow[];
 }
@@ -290,9 +292,18 @@ export async function unpublishSite(site: { id: string; slug: string }) {
 
 export async function addDomain(site: { id: string; slug: string }, hostname: string, primary: boolean) {
   const supabase = await createUserClient();
-  const { error } = await supabase.rpc("admin_add_domain", { p_site: site.id, p_hostname: hostname, p_primary: primary });
+  const { data, error } = await supabase.rpc("admin_add_domain", { p_site: site.id, p_hostname: hostname, p_primary: primary });
   fail(error);
   await revalidateSite(site);
+  return data as DomainRow;
+}
+
+/** Stores what the Vercel check found (platform admins only, enforced in the database). */
+export async function saveDomainCheck(domainId: string, check: DomainCheck) {
+  const supabase = await createUserClient();
+  const detail: DomainDetail = { message: check.message, records: check.records };
+  const { error } = await supabase.rpc("admin_set_domain_status", { p_domain: domainId, p_status: check.status, p_detail: { ...detail, verified: check.verified, misconfigured: check.misconfigured, configured_by: check.configuredBy } });
+  fail(error);
 }
 
 export async function removeDomain(site: { id: string; slug: string }, domainId: string) {

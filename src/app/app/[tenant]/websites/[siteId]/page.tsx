@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageContainer, PageHeader } from "@/components/shell/page-header";
@@ -8,7 +9,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getTenantContext } from "@/server/auth/tenant";
 import { roleAtLeast } from "@/server/auth/roles";
-import { getSite, listDomains, listPages } from "@/server/services/sites";
+import { getSite, listDomains, listPages, type DomainDetail } from "@/server/services/sites";
+import { vercelDomainsConfigured } from "@/server/services/vercel-domains";
 import { parseSettings } from "@/site-engine/settings";
 import { parseTheme } from "@/site-engine/theme";
 import { AddDomainForm, AddPageForm, DesignForm, DomainActions, PageRowActions, PublishControls, SiteSettingsForm } from "../forms";
@@ -111,7 +113,11 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
             <CardTitle>Domains</CardTitle>
             <CardDescription>
               Until a domain is connected, your site lives at {`/sites/${site.slug}`} on Nexora.
-              {ctx.profile.is_platform_admin ? " Connecting a domain also needs DNS and Vercel setup; automatic setup comes next." : " Nexora connects your own domain for you."}
+              {ctx.profile.is_platform_admin
+                ? vercelDomainsConfigured()
+                  ? " Adding a domain connects it to Vercel and shows the DNS records the owner needs to add. The secure certificate is automatic."
+                  : " Automatic setup is off until the Vercel token is set, so domains added here also need adding in Vercel by hand."
+                : " Nexora connects your own domain for you."}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
@@ -120,11 +126,20 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
                 <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>
                   {domains.map((d) => (
-                    <TableRow key={d.id}>
-                      <TableCell className="font-medium">{d.hostname}{d.is_primary && <span className="ml-2 text-caption text-muted-foreground">Main address</span>}</TableCell>
-                      <TableCell><StatusBadge tone={d.status === "active" ? "success" : d.status === "failed" ? "danger" : "neutral"}>{d.status === "active" ? "Connected" : d.status === "failed" ? "Problem" : "Waiting for DNS"}</StatusBadge></TableCell>
-                      <TableCell>{ctx.profile.is_platform_admin && ctx.canWrite && <DomainActions slug={slug} siteId={site.id} domainId={d.id} hostname={d.hostname} isPrimary={d.is_primary} />}</TableCell>
-                    </TableRow>
+                    <Fragment key={d.id}>
+                      <TableRow>
+                        <TableCell className="font-medium">{d.hostname}{d.is_primary && <span className="ml-2 text-caption text-muted-foreground">Main address</span>}</TableCell>
+                        <TableCell><StatusBadge tone={d.status === "active" ? "success" : d.status === "failed" ? "danger" : "neutral"}>{d.status === "active" ? "Connected" : d.status === "failed" ? "Problem" : "Waiting for DNS"}</StatusBadge></TableCell>
+                        <TableCell>{ctx.profile.is_platform_admin && ctx.canWrite && <DomainActions slug={slug} siteId={site.id} domainId={d.id} hostname={d.hostname} isPrimary={d.is_primary} />}</TableCell>
+                      </TableRow>
+                      {d.status_detail?.message && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={3} className="whitespace-normal pt-0">
+                            <DomainHelp detail={d.status_detail} active={d.status === "active"} />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
                   ))}
                 </TableBody>
               </Table>
@@ -134,5 +149,34 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
         </Card>
       </div>
     </PageContainer>
+  );
+}
+
+function DomainHelp({ detail, active }: { detail: DomainDetail; active: boolean }) {
+  const checked = detail.checked_at ? new Date(detail.checked_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : null;
+  return (
+    <div className="grid gap-2 text-label">
+      <p className={active ? "text-muted-foreground" : ""}>{detail.message}{checked && <span className="text-muted-foreground"> Last checked {checked}.</span>}</p>
+      {!active && (detail.records?.length ?? 0) > 0 && (
+        <div className="overflow-x-auto rounded-md border">
+          <table className="w-full text-left text-label">
+            <caption className="sr-only">DNS records to add at the domain registrar</caption>
+            <thead className="bg-muted/50 text-caption text-muted-foreground">
+              <tr><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Value</th><th className="px-3 py-2 font-medium">Why</th></tr>
+            </thead>
+            <tbody>
+              {detail.records!.map((r) => (
+                <tr key={`${r.type}-${r.name}-${r.value}`} className="border-t">
+                  <td className="px-3 py-2 font-mono">{r.type}</td>
+                  <td className="px-3 py-2 font-mono">{r.name}</td>
+                  <td className="break-all px-3 py-2 font-mono">{r.value}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{r.why}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

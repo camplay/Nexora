@@ -10,6 +10,7 @@ import type { SiteSettings, PageSeo } from "@/site-engine/settings";
 import { ImageFormField } from "./image-picker";
 import {
   addDomainAction,
+  checkDomainAction,
   createPageAction,
   createSiteAction,
   deletePageAction,
@@ -340,6 +341,7 @@ export function AddDomainForm({ slug, siteId }: { slug: string; siteId: string }
 export function DomainActions({ slug, siteId, domainId, hostname, isPrimary }: { slug: string; siteId: string; domainId: string; hostname: string; isPrimary: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
+      <ActionButton action={checkDomainAction} values={{ slug, siteId, domainId }} label="Check now" pendingText="Checking…" variant="ghost" showMessage={false} />
       {!isPrimary && <ActionButton action={setPrimaryDomainAction} values={{ slug, siteId, domainId }} label="Make main" variant="ghost" showMessage={false} />}
       <ActionButton action={removeDomainAction} values={{ slug, siteId, domainId }} label={`Remove ${hostname}`} variant="ghost" confirm={`Disconnect ${hostname}? The site stops loading on it right away.`} showMessage={false} />
     </div>
