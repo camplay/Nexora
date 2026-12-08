@@ -259,6 +259,78 @@ select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
 delete from storage.objects where bucket_id = 'site-media';
 select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 0, 'Owner A can delete own image');
 
+-- CRM: contacts, leads, timeline and tasks stay inside each business -------------------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_count('select * from public.pipelines where is_default', 1, 'Staff A sees the default pipeline');
+select nx_test.expect_count('select * from public.pipeline_stages', 6, 'Default pipeline has six stages');
+insert into public.contacts (tenant_id, name, email, phone, tags)
+  values ((select a from t_ids), 'Maria Delgado', 'maria@example.com', '+12085550101', '{vip}');
+create temp table t_crm as select
+  (select id from public.contacts where email = 'maria@example.com') as contact,
+  (select id from public.pipelines where is_default) as pipeline,
+  (select id from public.pipeline_stages where position = 0) as first_stage,
+  (select id from public.pipeline_stages where kind = 'won') as won_stage;
+grant select on t_crm to authenticated, anon;
+insert into public.leads (tenant_id, contact_id, pipeline_id, stage_id, title, value_cents)
+  select (select a from t_ids), contact, pipeline, first_stage, 'Spring aeration', 25000 from t_crm;
+insert into public.activities (tenant_id, contact_id, type, body)
+  select (select a from t_ids), contact, 'note', 'Prefers texts' from t_crm;
+insert into public.tasks (tenant_id, contact_id, title, due_at)
+  select (select a from t_ids), contact, 'Call back', now() + interval '1 day' from t_crm;
+select nx_test.expect_count($$select * from public.activities where type = 'created'$$, 1, 'Creating a lead is logged');
+select nx_test.expect_count($$select * from public.activities where type = 'note' and actor_id = '00000000-0000-0000-0000-0000000000a2'$$, 1,
+  'Notes are stamped with their real author');
+select nx_test.expect_error(format($$insert into public.activities (tenant_id, contact_id, type, body) values (%L, %L, 'stage_change', 'fake')$$,
+  (select a from t_ids), (select contact from t_crm)), 'Staff cannot forge system timeline entries');
+select nx_test.expect_error(format($$insert into public.contacts (tenant_id, name, email) values (%L, 'Dup', 'maria@example.com')$$,
+  (select a from t_ids)), 'Duplicate email in one business is refused');
+update public.leads set stage_id = (select won_stage from t_crm);
+select nx_test.expect_count('select * from public.leads where closed_at is not null', 1, 'Moving to Won closes the lead');
+select nx_test.expect_count($$select * from public.activities where type = 'stage_change' and meta ->> 'to' = 'Won'$$, 1, 'Stage moves are logged');
+delete from public.contacts;
+select nx_test.expect_count('select * from public.contacts', 1, 'Staff cannot delete contacts');
+select nx_test.expect_error(format($$insert into public.pipeline_stages (tenant_id, pipeline_id, name) values (%L, %L, 'x')$$,
+  (select a from t_ids), (select pipeline from t_crm)), 'Staff cannot change the pipeline');
+select nx_test.expect_error(format($$insert into public.tasks (tenant_id, title, assigned_to) values (%L, 'x', '00000000-0000-0000-0000-0000000000b1')$$,
+  (select a from t_ids)), 'Tasks cannot be assigned to people outside the business');
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from public.contacts', 0, 'B cannot read A contacts');
+select nx_test.expect_count('select * from public.leads', 0, 'B cannot read A leads');
+select nx_test.expect_count('select * from public.activities', 0, 'B cannot read A timeline');
+select nx_test.expect_count('select * from public.tasks', 0, 'B cannot read A tasks');
+select nx_test.expect_count('select * from public.pipeline_stages', 6, 'B sees only its own six stages');
+select nx_test.expect_error(format($$insert into public.contacts (tenant_id, name) values (%L, 'evil')$$, (select a from t_ids)),
+  'B cannot add contacts to A');
+insert into public.contacts (tenant_id, name, email) values ((select b from t_ids), 'Maria at B', 'maria@example.com');
+select nx_test.expect_count('select * from public.contacts', 1, 'The same email can exist in another business');
+select nx_test.expect_error(format($$insert into public.leads (tenant_id, contact_id, pipeline_id, stage_id, title)
+  select %L, %L, id, (select id from public.pipeline_stages where position = 0), 'steal' from public.pipelines$$,
+  (select b from t_ids), (select contact from t_crm)), 'B cannot attach a lead to A contact');
+select nx_test.expect_error(format($$insert into public.leads (tenant_id, contact_id, pipeline_id, stage_id, title)
+  select %L, c.id, p.id, %L, 'cross' from public.contacts c, public.pipelines p$$,
+  (select b from t_ids), (select first_stage from t_crm)), 'B cannot use A pipeline stage');
+select nx_test.expect_error(format($$insert into public.activities (tenant_id, contact_id, type, body) values (%L, %L, 'note', 'x')$$,
+  (select b from t_ids), (select contact from t_crm)), 'B cannot write on A timeline');
+update public.contacts set name = 'pwned' where id = (select contact from t_crm);
+update public.leads set title = 'pwned';
+delete from public.activities; delete from public.tasks; delete from public.leads;
+set local role anon;
+select nx_test.expect_error('select * from public.contacts', 'anon cannot read contacts');
+select nx_test.expect_error('select * from public.leads', 'anon cannot read leads');
+reset role;
+select nx_test.as_postgres();
+do $$ begin
+  if exists (select 1 from public.contacts where name = 'pwned') or exists (select 1 from public.leads where title = 'pwned')
+     or (select count(*) from public.activities a join t_crm on a.contact_id = t_crm.contact) < 3
+     or not exists (select 1 from public.tasks t join t_crm on t.contact_id = t_crm.contact) then
+    raise exception 'FAIL: B changed A CRM data'; end if;
+end $$;
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+delete from public.leads;
+select nx_test.expect_count($$select * from public.activities where type = 'stage_change'$$, 1, 'Deleting a lead keeps its history');
+
 -- AI usage: owners record usage for their own business only; members read their own --------
 select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
 select public.record_ai_usage((select a from t_ids), 'field_rewrite', 'claude-sonnet-5-5', 1000, 200, 4000);
