@@ -43,3 +43,11 @@ describe("ownerEmail", () => {
     expect(mail.text).toContain("They were added to your contacts");
   });
 });
+
+import { turnstileHostList } from "@/lib/site-form";
+describe("turnstileHostList", () => {
+  it("always includes the app's own host", () => {
+    expect(turnstileHostList("https://nexora-phi-sooty.vercel.app", " BlazinLawns.com, ,www.x.com")).toEqual(["nexora-phi-sooty.vercel.app", "blazinlawns.com", "www.x.com"]);
+    expect(turnstileHostList(undefined, undefined)).toEqual([]);
+  });
+});

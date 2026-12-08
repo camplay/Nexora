@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- client photos are arbitrary https URLs; next/image needs a fixed host list. */
 import type { ReactNode } from "react";
+import { turnstileHostList } from "@/lib/site-form";
 import { SiteContactForm } from "./contact-form";
 import { hasLink } from "./fields";
 import type { ParsedSection, SectionData, SectionType } from "./registry";
@@ -414,6 +415,13 @@ export function formatTime(t: string) {
   return m ? `${hr}:${String(m).padStart(2, "0")} ${suffix}` : `${hr} ${suffix}`;
 }
 
+/** The Nexora app's URL, the same way src/env.ts works it out (kept separate so the renderer needs no env validation). */
+function siteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
+  const host = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL;
+  return host ? `https://${host}` : undefined;
+}
+
 function Contact({ data, site }: Props<"contact">) {
   const b = site.business;
   const address = [b.address_line1, b.address_line2, [b.city, b.region].filter(Boolean).join(", "), b.postal_code].filter(Boolean);
@@ -449,22 +457,24 @@ function Contact({ data, site }: Props<"contact">) {
   if (data.showForm) {
     return (
       <Block tone="surface" id="contact">
-        <Container className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-          <div className="grid content-start gap-10">
-            <div>
-              <Heading>{data.heading || "Contact us"}</Heading>
-              <Intro>{data.intro}</Intro>
-              {details}
-            </div>
-            {data.variant === "split" && hoursTable}
+        <Container className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-16">
+          {/* On phones: details, then the form, then hours. On wide screens the form sits on the right. */}
+          <div>
+            <Heading>{data.heading || "Contact us"}</Heading>
+            <Intro>{data.intro}</Intro>
+            {details}
           </div>
-          <SiteContactForm
-            siteId={site.id}
-            basePath={site.basePath}
-            heading={data.formHeading || "Send us a message"}
-            turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null}
-            preview={site.preview}
-          />
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <SiteContactForm
+              siteId={site.id}
+              basePath={site.basePath}
+              heading={data.formHeading || "Send us a message"}
+              turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null}
+              turnstileHosts={turnstileHostList(siteUrl(), process.env.TURNSTILE_HOSTNAMES)}
+              preview={site.preview}
+            />
+          </div>
+          {data.variant === "split" && hoursTable}
         </Container>
       </Block>
     );

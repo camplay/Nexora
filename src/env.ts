@@ -22,6 +22,8 @@ const serverSchema = publicSchema.extend({
   AI_SITE_BUILDER_FOR_OWNERS: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // Website contact form: spam check (Cloudflare Turnstile) and owner emails (Resend).
   TURNSTILE_SECRET_KEY: z.string().min(10).optional(),
+  /** Hostnames listed on the Turnstile widget (free plan: up to 10). Forms elsewhere rely on the honeypot and rate limits. */
+  TURNSTILE_HOSTNAMES: z.string().optional(),
   RESEND_API_KEY: z.string().startsWith("re_").optional(),
   EMAIL_FROM: z.string().min(3).optional(),
 });

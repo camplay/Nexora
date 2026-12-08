@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { publicEnv, serverEnv } from "@/env";
 import { createServiceRoleClient } from "@/server/db/admin";
 import { formatPhone } from "@/lib/crm";
-import type { SiteFormData } from "@/lib/site-form";
+import { turnstileHostList, type SiteFormData } from "@/lib/site-form";
 
 /**
  * Website contact form, server side. The route has already validated the fields; this
@@ -28,9 +28,22 @@ export class FormRejected extends Error {
   }
 }
 
-/** True when Turnstile keys are set, so the form must carry a valid token. */
-export function turnstileEnabled() {
-  return !!(serverEnv().TURNSTILE_SECRET_KEY && publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+/**
+ * Hostnames where the Turnstile widget works. Cloudflare's free plan limits a widget to a
+ * list of hostnames, so client domains not on the list skip it (honeypot and rate limits
+ * still apply). The Nexora app's own host is always included.
+ */
+export function turnstileHosts(): string[] {
+  const env = serverEnv();
+  if (!env.TURNSTILE_SECRET_KEY || !publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY) return [];
+  return turnstileHostList(publicEnv.NEXT_PUBLIC_SITE_URL, env.TURNSTILE_HOSTNAMES);
+}
+
+/** Whether a form sent from this host must carry a valid Turnstile token. */
+export function turnstileRequired(host: string | null) {
+  if (!host) return false;
+  const h = host.toLowerCase().split(":")[0];
+  return turnstileHosts().some((t) => h === t || h.endsWith(`.${t}`));
 }
 
 export async function verifyTurnstile(token: string, ip: string | null): Promise<boolean> {

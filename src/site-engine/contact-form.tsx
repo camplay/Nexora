@@ -43,12 +43,15 @@ export function SiteContactForm({
   basePath,
   heading,
   turnstileSiteKey,
+  turnstileHosts,
   preview,
 }: {
   siteId: string;
   basePath: string;
   heading: string;
+  /** Site key plus the hostnames it is registered for; elsewhere the widget is skipped. */
   turnstileSiteKey: string | null;
+  turnstileHosts: string[];
   preview: boolean;
 }) {
   const id = useId();
@@ -59,9 +62,17 @@ export function SiteContactForm({
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [hostAllowed, setHostAllowed] = useState(false);
+  useEffect(() => {
+    const h = window.location.hostname.toLowerCase();
+    // Reading the hostname needs the browser, so this runs after the first render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHostAllowed(turnstileHosts.some((t) => h === t || h.endsWith(`.${t}`)));
+  }, [turnstileHosts]);
+  const useTurnstile = !!turnstileSiteKey && hostAllowed && !preview;
 
   useEffect(() => {
-    if (!turnstileSiteKey || preview || status === "sent") return;
+    if (!useTurnstile || !turnstileSiteKey || status === "sent") return;
     let cancelled = false;
     loadTurnstile()
       .then(() => {
@@ -81,7 +92,7 @@ export function SiteContactForm({
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
     };
-  }, [turnstileSiteKey, preview, status]);
+  }, [useTurnstile, turnstileSiteKey, status]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -149,7 +160,7 @@ export function SiteContactForm({
 
   const err = (k: string) => fieldErrors[k];
   const field = (name: string, label: string, el: React.ReactElement, hint?: string) => (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <label htmlFor={`${id}-${name}`} className="font-semibold">{label}</label>
       {el}
       {err(name) ? (
@@ -185,7 +196,7 @@ export function SiteContactForm({
         <label htmlFor={`${id}-website`}>Website</label>
         <input id={`${id}-website`} name="website" tabIndex={-1} autoComplete="off" />
       </div>
-      {turnstileSiteKey && !preview && <div ref={widgetRef} />}
+      {useTurnstile && <div ref={widgetRef} />}
       {error && <p role="alert" className="font-medium text-red-700">{error}</p>}
       <div className="flex flex-wrap items-center gap-4">
         <button
