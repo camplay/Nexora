@@ -42,7 +42,7 @@ export type BoardLead = LeadRow & { contact: { id: string; name: string; phone: 
 export type ActivityRow = {
   id: string;
   lead_id: string | null;
-  type: "note" | "call" | "email" | "sms" | "stage_change" | "form" | "created";
+  type: "note" | "call" | "email" | "sms" | "stage_change" | "form" | "created" | "appointment";
   body: string | null;
   meta: Record<string, unknown>;
   actor_id: string | null;

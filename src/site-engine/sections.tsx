@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- client photos are arbitrary https URLs; next/image needs a fixed host list. */
 import type { ReactNode } from "react";
 import { turnstileHostList } from "@/lib/site-form";
+import { BookingWidget } from "./booking-widget";
 import { SiteContactForm } from "./contact-form";
 import { hasLink } from "./fields";
 import type { ParsedSection, SectionData, SectionType } from "./registry";
@@ -494,6 +495,27 @@ function Contact({ data, site }: Props<"contact">) {
   );
 }
 
+function Booking({ data, site }: Props<"booking">) {
+  const widget = (
+    <BookingWidget
+      siteId={site.id}
+      phone={site.business.phone}
+      turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null}
+      turnstileHosts={turnstileHostList(siteUrl(), process.env.TURNSTILE_HOSTNAMES)}
+      preview={site.preview}
+    />
+  );
+  return (
+    <Block tone={data.variant === "card" ? "surface" : "bg"} id="book">
+      <Container className="max-w-3xl">
+        <Heading>{data.heading || "Book online"}</Heading>
+        <Intro>{data.intro}</Intro>
+        <div className="mt-8">{widget}</div>
+      </Container>
+    </Block>
+  );
+}
+
 function RichText({ data }: Props<"richText">) {
   if (!data.heading && !data.body) return null;
   return (
@@ -519,6 +541,7 @@ const COMPONENTS: { [T in SectionType]: (p: Props<T>) => ReactNode } = {
   serviceArea: ServiceArea,
   cta: Cta,
   contact: Contact,
+  booking: Booking,
   richText: RichText,
 };
 
