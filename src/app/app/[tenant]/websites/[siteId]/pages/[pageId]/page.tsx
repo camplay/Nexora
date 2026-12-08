@@ -5,7 +5,7 @@ import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantContext } from "@/server/auth/tenant";
-import { roleAtLeast } from "@/server/auth/roles";
+import { canPublish, editAccess } from "@/lib/site-editing";
 import { getBusinessForSite, getPage, getSite, listDomains, listVersions } from "@/server/services/sites";
 import { aiConfigured } from "@/server/services/ai";
 import { contentToPage } from "@/site-engine/content";
@@ -53,7 +53,11 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
     // What Google gets when the page has no description of its own.
     fallbackDescription: pageDescription(seoSite, { ...draft, seo: { ...draft.seo, description: "" } }),
   };
-  const editable = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
+  const access = editAccess({ role: ctx.role, isPlatformAdmin: ctx.profile.is_platform_admin, canWrite: ctx.canWrite, siteEditing: site.editing });
+  // Staff and content-only owners edit words and photos; owners and admins also publish and restore.
+  const editable = access !== "none";
+  const structure = access === "full";
+  const publisher = canPublish({ role: ctx.role, isPlatformAdmin: ctx.profile.is_platform_admin, canWrite: ctx.canWrite });
   const fmt = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.tenant.timezone });
 
   return (
@@ -73,10 +77,15 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
           <Card>
             <CardHeader>
               <CardTitle>Blocks</CardTitle>
-              <CardDescription>Save your draft, preview it, then publish from the website screen.</CardDescription>
+              <CardDescription>
+                {publisher
+                  ? "Save your draft, preview it, then publish from the website screen."
+                  : "Save your draft and preview it. An owner or admin publishes it from the website screen."}
+                {editable && !structure && " You can change the words, photos and links in each block."}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <SectionEditor slug={slug} siteId={site.id} pageId={page.id} initial={page.sections} editable={editable} ai={aiConfigured()} />
+              <SectionEditor slug={slug} siteId={site.id} pageId={page.id} initial={page.sections} editable={editable} structure={structure} ai={publisher && aiConfigured()} />
             </CardContent>
           </Card>
         </div>
@@ -85,10 +94,10 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
             <CardHeader><CardTitle>Page details</CardTitle></CardHeader>
             <CardContent>
               <PageDetailsForm
-                slug={slug} siteId={site.id} pageId={page.id} editable={editable}
+                slug={slug} siteId={site.id} pageId={page.id} editable={editable} structure={structure}
                 page={{ title: page.title, path: page.path, seo: parsePageSeo(page.seo), noindex: page.noindex, show_in_nav: page.show_in_nav }}
                 seoContext={seoContext}
-                ai={aiConfigured()}
+                ai={publisher && aiConfigured()}
               />
             </CardContent>
           </Card>
@@ -107,7 +116,7 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
                     <li key={v.id} className="grid gap-1 border-b pb-3 last:border-0">
                       <span className="text-label font-medium">{fmt.format(new Date(v.created_at))}{i === 0 && page.published_version_id === v.id && " · live"}</span>
                       <span className="text-caption text-muted-foreground">{v.profiles?.full_name || v.profiles?.email || "Nexora"}</span>
-                      {editable && <RestoreVersionButton slug={slug} siteId={site.id} versionId={v.id} />}
+                      {publisher && <RestoreVersionButton slug={slug} siteId={site.id} versionId={v.id} />}
                     </li>
                   ))}
                 </ul>

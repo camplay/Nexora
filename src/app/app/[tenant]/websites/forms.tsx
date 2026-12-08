@@ -25,6 +25,7 @@ import {
   saveSiteSettingsAction,
   setPrimaryDomainAction,
   unpublishSiteAction,
+  setSiteEditingAction,
 } from "./actions";
 
 export const selectClass =
@@ -317,7 +318,7 @@ function GooglePreview({ title, url, description }: { title: string; url: string
   );
 }
 
-export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoContext, ai = false }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean; seoContext: SeoPreviewContext; /** Show "Suggest with AI". */ ai?: boolean }) {
+export function PageDetailsForm({ slug, siteId, pageId, page, editable, structure = true, seoContext, ai = false }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean; /** May change the address, menu and Google visibility. */ structure?: boolean; seoContext: SeoPreviewContext; /** Show "Suggest with AI". */ ai?: boolean }) {
   const [state, action] = useActionState<ActionState, FormData>(savePageDetailsAction, {});
   const fe = state.fieldErrors ?? {};
   const isHome = page.path === "";
@@ -346,10 +347,10 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoConte
         <Field label="Page title (menu name)" htmlFor="pd-title" error={fe.title}>
           <Input id="pd-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
         </Field>
-        <Field label="Address" htmlFor="pd-path" error={fe.path} hint={isHome ? "The home page always lives at the main address." : "Changing this changes the live link right away."}>
+        <Field label="Address" htmlFor="pd-path" error={fe.path} hint={isHome ? "The home page always lives at the main address." : structure ? "Changing this changes the live link right away." : "Managed by Nexora on this website."}>
           <div className="flex items-center rounded-md border border-input bg-card shadow-xs focus-within:ring-[3px] focus-within:ring-ring/25">
             <span className="pl-3 text-body text-muted-foreground">/</span>
-            <input id="pd-path" name="path" defaultValue={page.path} disabled={isHome} className="h-9 w-full bg-transparent px-1 text-body outline-none disabled:opacity-60" />
+            <input id="pd-path" name="path" defaultValue={page.path} disabled={isHome || !structure} className="h-9 w-full bg-transparent px-1 text-body outline-none disabled:opacity-60" />
           </div>
         </Field>
         {editable && ai && <SuggestSeoButton slug={slug} siteId={siteId} pageId={pageId} onSuggest={applySuggestion} />}
@@ -369,12 +370,16 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoConte
         <Field label="Sharing image" htmlFor="pd-og" hint="Optional. Uses the site's sharing image when empty.">
           <ImageFormField id="pd-og" name="seo_ogImage" defaultValue={page.seo.ogImage} slug={slug} disabled={!editable} />
         </Field>
-        <label className="flex items-center gap-2 text-body">
-          <input type="checkbox" name="show_in_nav" defaultChecked={page.show_in_nav} className="size-4" /> Show in the site menu
-        </label>
-        <label className="flex items-center gap-2 text-body">
-          <input type="checkbox" name="noindex" defaultChecked={page.noindex} className="size-4" /> Hide from Google
-        </label>
+        {structure && (
+          <>
+            <label className="flex items-center gap-2 text-body">
+              <input type="checkbox" name="show_in_nav" defaultChecked={page.show_in_nav} className="size-4" /> Show in the site menu
+            </label>
+            <label className="flex items-center gap-2 text-body">
+              <input type="checkbox" name="noindex" defaultChecked={page.noindex} className="size-4" /> Hide from Google
+            </label>
+          </>
+        )}
 
         <details className="group rounded-md border" open={hasAdvanced || advancedError || undefined}>
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-label font-medium [&::-webkit-details-marker]:hidden">
@@ -442,6 +447,28 @@ export function DomainActions({ slug, siteId, domainId, hostname, isPrimary }: {
       <ActionButton action={checkDomainAction} values={{ slug, siteId, domainId }} label="Check now" pendingText="Checking…" variant="ghost" showMessage={false} />
       {!isPrimary && <ActionButton action={setPrimaryDomainAction} values={{ slug, siteId, domainId }} label="Make main" variant="ghost" showMessage={false} />}
       <ActionButton action={removeDomainAction} values={{ slug, siteId, domainId }} label={`Remove ${hostname}`} icon={<Trash2 className="size-4" />} variant="ghost" confirm={`Disconnect ${hostname}? The site stops loading on it right away.`} showMessage={false} />
+    </div>
+  );
+}
+
+/** Nexora staff only: lock a site so the business changes words and photos only, or unlock it. */
+export function SiteEditingControl({ slug, siteId, editing }: { slug: string; siteId: string; editing: "full" | "content" }) {
+  const locked = editing === "content";
+  return (
+    <div className="grid gap-3">
+      <p className="text-body">
+        {locked
+          ? "Locked: the business can change the words, photos, links and SEO on each page, then publish. Pages, block order, layouts and design are yours."
+          : "Unlocked: owners and admins can change everything, including pages, blocks and design. Staff can always change words and photos only."}
+      </p>
+      <div>
+        <ActionButton
+          action={setSiteEditingAction}
+          values={{ slug, siteId, editing: locked ? "full" : "content" }}
+          label={locked ? "Unlock full editing" : "Lock to words and photos"}
+          pendingText="Saving…"
+        />
+      </div>
     </div>
   );
 }
