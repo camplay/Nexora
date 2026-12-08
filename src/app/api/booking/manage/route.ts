@@ -1,6 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { BookingRejected, cancelManaged, isManageToken, managedSlots, rescheduleManaged } from "@/server/integrations/booking";
+import { BookingRejected, cancelManaged, getManaged, isManageToken, managedSlots, rescheduleManaged } from "@/server/integrations/booking";
+import { textsForCustomerChange } from "@/server/integrations/booking-texts";
 
 /**
  * The customer's "change or cancel" link. The secret in the link is the only key: it is
@@ -25,11 +26,14 @@ export async function POST(request: NextRequest) {
   const d = parsed.data;
   try {
     if (d.action === "slots") return reply({ ok: true, slots: await managedSlots(d.token, d.from, d.days) });
+    const before = await getManaged(d.token);
     if (d.action === "cancel") {
-      await cancelManaged(d.token, d.reason || null);
+      const r = await cancelManaged(d.token, d.reason || null);
+      if (before) after(() => textsForCustomerChange(r.appointment_id, true, before.starts_at));
       return reply({ ok: true });
     }
     const r = await rescheduleManaged(d.token, d.startsAt);
+    if (before) after(() => textsForCustomerChange(r.appointment_id, false, before.starts_at));
     return reply({ ok: true, startsAt: r.starts_at });
   } catch (e) {
     if (e instanceof BookingRejected) return reply({ ok: false, error: e.message, slotTaken: e.slotTaken }, e.status);
