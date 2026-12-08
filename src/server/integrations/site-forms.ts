@@ -46,6 +46,25 @@ export function turnstileRequired(host: string | null) {
   return turnstileHosts().some((t) => h === t || h.endsWith(`.${t}`));
 }
 
+/**
+ * Whether a form post claiming to come from this host may skip Turnstile. Only a site's own
+ * custom domain that is not on the Turnstile list may (the widget can't run there). Any other
+ * host, including a missing or made-up one, must pass Turnstile when it is configured, so a
+ * script can't skip the check by leaving out or faking the Origin header.
+ */
+export async function turnstileNeeded(host: string | null, siteId: string): Promise<boolean> {
+  if (turnstileHosts().length === 0) return false;
+  if (!host || turnstileRequired(host)) return true;
+  return !(await siteHasDomain(siteId, host));
+}
+
+async function siteHasDomain(siteId: string, host: string): Promise<boolean> {
+  const supabase = createServiceRoleClient();
+  const { data, error } = await supabase.from("domains").select("id").eq("site_id", siteId).eq("hostname", host.toLowerCase()).limit(1);
+  if (error) return false;
+  return (data ?? []).length > 0;
+}
+
 export async function verifyTurnstile(token: string, ip: string | null): Promise<boolean> {
   const secret = serverEnv().TURNSTILE_SECRET_KEY;
   if (!secret) return true;
@@ -64,7 +83,9 @@ export async function verifyTurnstile(token: string, ip: string | null): Promise
 /** A one-way fingerprint of the visitor's IP for rate limits; the IP itself is never stored. */
 export function hashIp(ip: string | null, siteId: string) {
   if (!ip) return null;
-  const salt = serverEnv().SUPABASE_SERVICE_ROLE_KEY ?? "nexora";
+  // A dedicated salt, so rotating the service-role key doesn't reset rate limits.
+  const env = serverEnv();
+  const salt = env.IP_HASH_SALT ?? env.SUPABASE_SERVICE_ROLE_KEY ?? "nexora";
   return createHash("sha256").update(`${salt}:${siteId}:${ip}`).digest("hex");
 }
 

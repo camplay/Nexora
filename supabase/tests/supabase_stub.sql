@@ -12,6 +12,12 @@ create table auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
+-- MFA factors (Supabase stores status as an enum; text compares the same way here).
+create table auth.mfa_factors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  status text not null default 'unverified'
+);
 create function auth.uid() returns uuid language sql stable as $$
   -- Same as Supabase's: empty claims (service role, cron) mean no user.
   select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid $$;

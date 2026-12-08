@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { siteFormSchema, type SiteFormResult } from "@/lib/site-form";
-import { FormRejected, hashIp, notifyOwners, saveSubmission, turnstileRequired, verifyTurnstile } from "@/server/integrations/site-forms";
+import { FormRejected, hashIp, notifyOwners, saveSubmission, turnstileNeeded, verifyTurnstile } from "@/server/integrations/site-forms";
 
 /**
  * Website contact form endpoint. Public: any visitor of a live site posts here (the proxy
@@ -30,10 +30,13 @@ export async function POST(request: NextRequest) {
   if (data.website) return reply({ ok: true });
 
   const ip = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
-  // The widget only runs on hosts listed with Cloudflare; the page's own host decides.
+  // Browsers always send Origin with this POST; a request without one is a script.
   const origin = request.headers.get("origin");
-  const host = origin ? URL.parse(origin)?.hostname ?? null : null;
-  if (turnstileRequired(host) && !(await verifyTurnstile(data.turnstileToken, ip))) {
+  const host = origin ? URL.parse(origin)?.hostname?.toLowerCase() ?? null : null;
+  if (!host) return reply({ ok: false, error: "Please send the form from the website." }, 403);
+  // The widget only runs on hosts listed with Cloudflare. Everything else must pass it too,
+  // except the site's own custom domains that aren't on the list.
+  if ((await turnstileNeeded(host, data.siteId)) && !(await verifyTurnstile(data.turnstileToken, ip))) {
     return reply({ ok: false, error: "We couldn't confirm you're not a robot. Please try again." }, 400);
   }
 

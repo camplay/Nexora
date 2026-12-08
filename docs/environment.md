@@ -22,3 +22,4 @@ Values are validated at startup in `src/env.ts`. Set them in Vercel under Projec
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | browser + server | Cloudflare Turnstile site key (public by design) |
 | `TURNSTILE_SECRET_KEY` | server only (Sensitive) | Turnstile secret, checked on the server |
 | `TURNSTILE_HOSTNAMES` | server | Comma-separated client domains added to the Turnstile widget (free plan: 10 per widget). The app's own domain is always included. Forms on other domains skip Turnstile and rely on the hidden honeypot field and rate limits (5 per visitor per 10 minutes, 200 per site per hour) |
+| `IP_HASH_SALT` | server only (Sensitive, optional) | Random string (16+ characters) used to fingerprint visitor IPs for form rate limits. Falls back to the service-role key, so rotating that key would otherwise reset rate limits |
