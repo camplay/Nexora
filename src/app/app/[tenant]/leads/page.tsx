@@ -38,6 +38,7 @@ export default async function LeadsPage({ params }: PageProps<"/app/[tenant]/lea
     crm.listTasks(ctx.tenant.id, { openOnly: true, limit: 50 }),
     crm.listMembers(ctx.tenant.id),
   ]);
+  const messages = await crm.latestLeadMessages(ctx.tenant.id, leads.map((l) => l.id));
   const now = new Date();
   const memberName = new Map(members.map((m) => [m.id, m.name]));
   const cards: BoardCard[] = leads.map((l) => ({
@@ -51,6 +52,7 @@ export default async function LeadsPage({ params }: PageProps<"/app/[tenant]/lea
     contactName: l.contact?.name ?? "Contact",
     assignee: l.assigned_to ? (memberName.get(l.assigned_to) ?? null) : null,
     age: age(l.created_at, now),
+    message: messages.get(l.id) ?? null,
   }));
   const openIds = new Set(pipeline?.stages.filter((s) => s.kind === "open").map((s) => s.id));
   const open = leads.filter((l) => openIds.has(l.stage_id));

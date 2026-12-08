@@ -19,6 +19,8 @@ export type BoardCard = {
   contactName: string;
   assignee: string | null;
   age: string;
+  /** The latest message the customer sent through the website form, if any. */
+  message: string | null;
 };
 
 const selectClass =
@@ -160,6 +162,11 @@ export function PipelineBoard({ slug, stages, cards: initial, canMove }: { slug:
                         <p className="text-label break-words text-muted-foreground">{c.title}</p>
                       </div>
                     </div>
+                    {c.message && (
+                      <p className="line-clamp-3 rounded-md bg-muted/60 px-2 py-1.5 text-caption break-words whitespace-pre-line" title={c.message}>
+                        <span className="sr-only">Their message: </span>“{c.message}”
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
                       {c.valueCents != null && <span className="font-medium tabular-nums text-foreground">{formatMoney(c.valueCents)}</span>}
                       {c.service && <span>{c.service}</span>}
