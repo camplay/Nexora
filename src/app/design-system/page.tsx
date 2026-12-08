@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { NexoraAppIcon, NexoraLogo, NexoraMark } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +70,8 @@ function Section({ id, title, description, children }: { id: string; title: stri
 }
 
 export default function DesignSystemPage() {
+  // Internal reference for building the app; not shown on the live site.
+  if (process.env.VERCEL_ENV === "production") notFound();
   return (
     <TooltipProvider>
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
