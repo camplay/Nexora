@@ -12,3 +12,13 @@
 | `NEXORA_DEMO_DATA` | server | optional | `off` hides the demo workspace outside production |
 
 Values are validated at startup in `src/env.ts`. Set them in Vercel under Project Settings > Environment Variables, separately for Production and Preview.
+
+## Website contact form (Phase 3)
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `RESEND_API_KEY` | server only (Sensitive) | Sends the "new website message" email to business owners. Without it, messages are still saved to the CRM, but no email goes out |
+| `EMAIL_FROM` | server | Sender, like `Nexora <notifications@yourdomain.com>`. The domain must be verified in Resend |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | browser + server | Cloudflare Turnstile site key (public by design) |
+| `TURNSTILE_SECRET_KEY` | server only (Sensitive) | Turnstile secret, checked on the server |
+| `TURNSTILE_HOSTNAMES` | server | Comma-separated client domains added to the Turnstile widget (free plan: 10 per widget). The app's own domain is always included. Forms on other domains skip Turnstile and rely on the hidden honeypot field and rate limits (5 per visitor per 10 minutes, 200 per site per hour) |

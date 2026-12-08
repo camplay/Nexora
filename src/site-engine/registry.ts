@@ -257,7 +257,7 @@ export const SECTIONS = {
   },
   contact: {
     label: "Contact details",
-    description: "Phone, email, address and hours from your business settings. A contact form arrives with the CRM.",
+    description: "Phone, email, address and hours from your business settings, with a contact form that sends messages straight to your Leads.",
     variants: { split: "Details and hours", compact: "Compact" },
     schema: z.object({
       variant: variant(["split", "compact"]),
@@ -265,12 +265,16 @@ export const SECTIONS = {
       intro: text(400),
       showHours: z.boolean().default(true),
       showAddress: z.boolean().default(true),
+      showForm: z.boolean().default(true),
+      formHeading: text(80),
     }),
     fields: [
       { kind: "text", name: "heading", label: "Heading", max: 120 },
       { kind: "textarea", name: "intro", label: "Intro", max: 400, rows: 2 },
       { kind: "toggle", name: "showHours", label: "Show opening hours" },
       { kind: "toggle", name: "showAddress", label: "Show street address", help: "Turn off if you work from home and only travel to customers." },
+      { kind: "toggle", name: "showForm", label: "Show contact form", help: "Messages become contacts and leads in your CRM, and owners get an email." },
+      { kind: "text", name: "formHeading", label: "Form heading", max: 80, placeholder: "Request a free quote" },
     ],
   },
   richText: {

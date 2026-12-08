@@ -39,8 +39,8 @@ begin
   end if;
 end $$;
 
-grant usage on schema nx_test to authenticated, anon;
-grant execute on all functions in schema nx_test to authenticated, anon;
+grant usage on schema nx_test to authenticated, anon, service_role;
+grant execute on all functions in schema nx_test to authenticated, anon, service_role;
 
 -- Fixture users ------------------------------------------------------------
 insert into auth.users (id, email) values
@@ -350,6 +350,63 @@ select nx_test.expect_count('select * from public.ai_usage', 0, 'B cannot read A
 do $$ begin
   if public.ai_spend_this_month((select a from t_ids)) <> 0 then raise exception 'FAIL: B sees A AI spend'; end if;
 end $$;
+-- Website contact form ---------------------------------------------------------------
+-- Only the server (service role) may submit; it creates or matches the contact in the
+-- site's own business, opens a lead and logs the message.
+grant select on t_site, t_crm, t_ids to service_role;
+set local role anon;
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'x', 'x@example.com', null, 'hi', null, '/', '{}', null)$$,
+  (select id from t_site)), 'anon cannot call submit_site_form directly');
+reset role;
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'x', 'x@example.com', null, 'hi', null, '/', '{}', null)$$,
+  (select id from t_site)), 'signed-in users cannot call submit_site_form directly');
+select nx_test.as_postgres();
+set local role service_role;
+create temp table t_form as select
+  public.submit_site_form((select id from t_site), 'Maria D', 'MARIA@example.com', null, 'Need a quote', 'Aeration', '/services',
+    jsonb_build_object('utm_source', 'google', 'evil', 'x'), 'ip1') as existing,
+  public.submit_site_form((select id from t_site), 'New Person', null, '+12085550177', 'Call me', null, '/', '{}', 'ip2') as fresh;
+reset role;
+do $$
+declare f record;
+begin
+  select * into f from t_form;
+  if (f.existing ->> 'contact_id')::uuid <> (select contact from t_crm) then raise exception 'FAIL: form did not match the existing contact by email'; end if;
+  if (f.existing ->> 'new_contact')::boolean then raise exception 'FAIL: form duplicated an existing contact'; end if;
+  if not (f.fresh ->> 'new_contact')::boolean then raise exception 'FAIL: form did not create a new contact'; end if;
+  if (f.fresh ->> 'tenant_id')::uuid <> (select a from t_ids) then raise exception 'FAIL: form landed in the wrong business'; end if;
+  if (select count(*) from public.leads where source = 'website' and tenant_id = (select a from t_ids)) <> 2 then
+    raise exception 'FAIL: form did not open leads'; end if;
+  if (select utm from public.leads where id = (f.existing ->> 'lead_id')::uuid) <> jsonb_build_object('utm_source', 'google') then
+    raise exception 'FAIL: unknown tracking keys were stored'; end if;
+  if (select source_page from public.leads where id = (f.existing ->> 'lead_id')::uuid) <> '/services' then
+    raise exception 'FAIL: source page missing'; end if;
+  if (select count(*) from public.activities where type = 'form') <> 2 then raise exception 'FAIL: form message not on the timeline'; end if;
+  if not (f.existing -> 'notify') ? 'owner-a@nexora.test' or (f.existing -> 'notify') ? 'owner-b@nexora.test' then
+    raise exception 'FAIL: wrong people notified'; end if;
+  if (select count(*) from public.contacts where tenant_id = (select b from t_ids)) <> 1 then raise exception 'FAIL: form touched business B'; end if;
+end $$;
+set local role service_role;
+select public.submit_site_form((select id from t_site), 'Maria D', 'maria@example.com', null, 'Again', 'Aeration', '/services', '{}', 'ip1');
+reset role;
+select nx_test.expect_count($$select * from public.leads where source = 'website'$$, 2, 'A repeat message within the hour joins the open lead');
+set local role service_role;
+select public.submit_site_form((select id from t_site), 'Spam', 'spam@example.com', null, 'x', null, '/', '{}', 'ip9') from generate_series(1, 5);
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'Spam', 'spam@example.com', null, 'x', null, '/', '{}', 'ip9')$$,
+  (select id from t_site)), 'More than 5 messages in 10 minutes from one visitor are refused');
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'No contact', null, null, 'x', null, '/', '{}', null)$$,
+  (select id from t_site)), 'A message needs an email or phone');
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'Bad', null, '555-1234', 'x', null, '/', '{}', null)$$,
+  (select id from t_site)), 'Unformatted phone numbers are refused');
+reset role;
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from public.form_submissions', 0, 'B cannot read A form submissions');
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_count('select * from public.form_submissions', 8, 'A staff can read their form submissions');
+select nx_test.expect_error($$insert into public.form_submissions (tenant_id, site_id) select tenant_id, site_id from public.form_submissions limit 1$$,
+  'Members cannot write form submissions');
+select nx_test.as_postgres();
 
 -- Suspended tenant becomes read-only for its members ------------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
@@ -363,6 +420,10 @@ do $$ begin
 end $$;
 reset role;
 select nx_test.as_postgres();
+set local role service_role;
+select nx_test.expect_error(format($$select public.submit_site_form(%L, 'Late', 'late@example.com', null, 'x', null, '/', '{}', null)$$,
+  (select id from t_site)), 'A suspended business does not accept website messages');
+reset role;
 do $$ begin
   if exists (select 1 from public.business_profiles where phone = 'while-suspended') then
     raise exception 'FAIL: suspended tenant was writable'; end if;

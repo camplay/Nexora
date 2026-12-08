@@ -8,6 +8,8 @@ const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
   NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
+  /** Cloudflare Turnstile site key for website forms. Public by design. */
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().min(10).optional(),
 });
 
 const serverSchema = publicSchema.extend({
@@ -18,6 +20,12 @@ const serverSchema = publicSchema.extend({
   AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).max(1000).default(5),
   /** "true" lets business owners use "Build my site with AI"; otherwise only platform admins see it. */
   AI_SITE_BUILDER_FOR_OWNERS: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  // Website contact form: spam check (Cloudflare Turnstile) and owner emails (Resend).
+  TURNSTILE_SECRET_KEY: z.string().min(10).optional(),
+  /** Hostnames listed on the Turnstile widget (free plan: up to 10). Forms elsewhere rely on the honeypot and rate limits. */
+  TURNSTILE_HOSTNAMES: z.string().optional(),
+  RESEND_API_KEY: z.string().startsWith("re_").optional(),
+  EMAIL_FROM: z.string().min(3).optional(),
 });
 
 /** On Vercel without an explicit site URL: production uses its main domain, previews their own URL. */
@@ -33,6 +41,7 @@ export const publicEnv = publicSchema.parse({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || vercelUrl(),
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || undefined,
 });
 
 export function serverEnv() {

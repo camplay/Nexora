@@ -12,6 +12,8 @@ import { createServerClient } from "@supabase/ssr";
  */
 export async function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
+  // The website contact form posts to the app's own endpoint from every client domain.
+  if (request.nextUrl.pathname === "/api/site-form") return NextResponse.next();
   if (host && !isPlatformHost(host)) {
     const url = request.nextUrl.clone();
     url.pathname = `/sites/${host}${request.nextUrl.pathname === "/" ? "" : request.nextUrl.pathname}`;

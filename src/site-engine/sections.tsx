@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- client photos are arbitrary https URLs; next/image needs a fixed host list. */
 import type { ReactNode } from "react";
+import { turnstileHostList } from "@/lib/site-form";
+import { SiteContactForm } from "./contact-form";
 import { hasLink } from "./fields";
 import type { ParsedSection, SectionData, SectionType } from "./registry";
 import { DAYS, type RenderSite } from "./types";
@@ -413,41 +415,80 @@ export function formatTime(t: string) {
   return m ? `${hr}:${String(m).padStart(2, "0")} ${suffix}` : `${hr} ${suffix}`;
 }
 
+/** The Nexora app's URL, the same way src/env.ts works it out (kept separate so the renderer needs no env validation). */
+function siteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
+  const host = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL;
+  return host ? `https://${host}` : undefined;
+}
+
 function Contact({ data, site }: Props<"contact">) {
   const b = site.business;
   const address = [b.address_line1, b.address_line2, [b.city, b.region].filter(Boolean).join(", "), b.postal_code].filter(Boolean);
   const hours = b.hours ?? {};
   const hasHours = DAYS.some((d) => hours[d.key]);
+  const showHours = data.showHours && hasHours;
+  const details = (
+    <dl className="mt-8 grid gap-5 text-lg">
+      {b.phone && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Phone</dt><dd><a className="font-semibold text-[var(--site-primary)] hover:underline" href={`tel:${b.phone.replace(/[^\d+]/g, "")}`}>{b.phone}</a></dd></div>}
+      {b.email && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Email</dt><dd><a className="font-semibold text-[var(--site-primary)] hover:underline" href={`mailto:${b.email}`}>{b.email}</a></dd></div>}
+      {data.showAddress && address.length > 0 && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Address</dt><dd><address className="not-italic">{address.map((l, i) => <span key={i} className="block">{l}</span>)}</address></dd></div>}
+    </dl>
+  );
+  const hoursTable = showHours && (
+    <div>
+      <h3 className="font-[family-name:var(--site-font-heading)] text-xl font-bold">Hours</h3>
+      <table className="mt-4 w-full max-w-sm text-left">
+        <tbody>
+          {DAYS.map((d) => {
+            const h = hours[d.key];
+            return (
+              <tr key={d.key} className="border-b border-[var(--site-text)]/10">
+                <th scope="row" className="py-2 font-medium">{d.label}</th>
+                <td className="py-2 text-right opacity-80">{h ? `${formatTime(h.open)} – ${formatTime(h.close)}` : "Closed"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  if (data.showForm) {
+    return (
+      <Block tone="surface" id="contact">
+        <Container className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-16">
+          {/* On phones: details, then the form, then hours. On wide screens the form sits on the right. */}
+          <div>
+            <Heading>{data.heading || "Contact us"}</Heading>
+            <Intro>{data.intro}</Intro>
+            {details}
+          </div>
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <SiteContactForm
+              siteId={site.id}
+              basePath={site.basePath}
+              heading={data.formHeading || "Send us a message"}
+              turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null}
+              turnstileHosts={turnstileHostList(siteUrl(), process.env.TURNSTILE_HOSTNAMES)}
+              preview={site.preview}
+            />
+          </div>
+          {data.variant === "split" && hoursTable}
+        </Container>
+      </Block>
+    );
+  }
+
   return (
     <Block tone="surface" id="contact">
-      <Container className={cx("grid gap-10", data.variant === "split" && hasHours && data.showHours && "lg:grid-cols-2")}>
+      <Container className={cx("grid gap-10", data.variant === "split" && showHours && "lg:grid-cols-2")}>
         <div>
           <Heading>{data.heading || "Contact us"}</Heading>
           <Intro>{data.intro}</Intro>
-          <dl className="mt-8 grid gap-5 text-lg">
-            {b.phone && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Phone</dt><dd><a className="font-semibold text-[var(--site-primary)] hover:underline" href={`tel:${b.phone.replace(/[^\d+]/g, "")}`}>{b.phone}</a></dd></div>}
-            {b.email && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Email</dt><dd><a className="font-semibold text-[var(--site-primary)] hover:underline" href={`mailto:${b.email}`}>{b.email}</a></dd></div>}
-            {data.showAddress && address.length > 0 && <div><dt className="text-sm font-semibold uppercase tracking-wide opacity-60">Address</dt><dd><address className="not-italic">{address.map((l, i) => <span key={i} className="block">{l}</span>)}</address></dd></div>}
-          </dl>
+          {details}
         </div>
-        {data.showHours && hasHours && (
-          <div>
-            <h3 className="font-[family-name:var(--site-font-heading)] text-xl font-bold">Hours</h3>
-            <table className="mt-4 w-full max-w-sm text-left">
-              <tbody>
-                {DAYS.map((d) => {
-                  const h = hours[d.key];
-                  return (
-                    <tr key={d.key} className="border-b border-[var(--site-text)]/10">
-                      <th scope="row" className="py-2 font-medium">{d.label}</th>
-                      <td className="py-2 text-right opacity-80">{h ? `${formatTime(h.open)} – ${formatTime(h.close)}` : "Closed"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {hoursTable}
       </Container>
     </Block>
   );
