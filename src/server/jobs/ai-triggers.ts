@@ -20,8 +20,8 @@ import { leadResponseSchema, leadResponseSystem, replySchema, replySystem } from
 
 async function enabled(tenantId: string, feature: "lead_response" | "reply_draft") {
   if (!aiAvailable()) return false;
-  const { data } = await createServiceRoleClient().from("ai_settings").select("enabled, features").eq("tenant_id", tenantId).maybeSingle();
-  return !!data?.enabled && (data.features as Record<string, unknown> | null)?.[feature] === true;
+  const { data } = await createServiceRoleClient().from("ai_settings").select("enabled, background").eq("tenant_id", tenantId).maybeSingle();
+  return !!data?.enabled && (data.background as Record<string, unknown> | null)?.[feature] === true;
 }
 
 function logSkip(what: string, e: unknown) {

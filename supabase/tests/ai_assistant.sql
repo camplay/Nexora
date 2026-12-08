@@ -80,12 +80,15 @@ select as_test.expect_error($$insert into public.ai_messages (tenant_id, thread_
 
 -- Feature switches -------------------------------------------------------------------------
 select as_test.as_user('00000000-0000-0000-0000-0000000000d2');
-select as_test.expect_error($$select public.ai_set_feature('00000000-0000-0000-0000-0000000aab01', 'lead_response', true)$$, 'viewer cannot switch features');
+select as_test.expect_error($$select public.ai_set_background('00000000-0000-0000-0000-0000000aab01', 'lead_response', true)$$, 'viewer cannot switch features');
 select as_test.as_user('00000000-0000-0000-0000-0000000000d1');
-select as_test.expect_error($$select public.ai_set_feature('00000000-0000-0000-0000-0000000aab01', 'nope', true)$$, 'unknown feature');
-select public.ai_set_feature('00000000-0000-0000-0000-0000000aab01', 'lead_response', true);
+select as_test.expect_error($$select public.ai_set_background('00000000-0000-0000-0000-0000000aab01', 'nope', true)$$, 'unknown feature');
+select as_test.expect_error($$select public.ai_set_background('00000000-0000-0000-0000-0000000aab01', 'assistant', true)$$, 'assistant has no automatic runs');
+select public.ai_set_background('00000000-0000-0000-0000-0000000aab01', 'lead_response', true);
 select as_test.as_postgres();
-select as_test.eq((select features ->> 'lead_response' from public.ai_settings where tenant_id = '00000000-0000-0000-0000-0000000aab01'), 'true', 'switched on');
+select as_test.eq((select background ->> 'lead_response' from public.ai_settings where tenant_id = '00000000-0000-0000-0000-0000000aab01'), 'true', 'switched on');
+select as_test.eq((select coalesce(features ->> 'lead_response', 'unset') from public.ai_settings where tenant_id = '00000000-0000-0000-0000-0000000aab01'), 'unset',
+  'automatic switch leaves manual use alone');
 select as_test.eq((select background_allowed from public.ai_features where key = 'assistant'), false, 'assistant never runs in the background');
 
 -- Old chats are removed by the nightly job -------------------------------------------------

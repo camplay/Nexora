@@ -7,7 +7,9 @@
 --                   when a customer texts, if the business switches that on)
 --   lead_response   reads a new website lead and prepares a summary, a follow-up and a
 --                   first reply (runs on its own, only if the business switches it on)
--- Background features are off until an owner or admin turns them on (ai_settings.features).
+-- Background features are off until an owner or admin turns them on (ai_settings.background).
+-- That switch is separate from ai_settings.features, so turning off the automatic run never
+-- blocks someone pressing the button themselves.
 --
 -- Assistant chats are private to the person who wrote them and kept 180 days.
 
@@ -80,19 +82,26 @@ create policy ai_messages_insert on public.ai_messages for insert to authenticat
 -- ---------------------------------------------------------------- feature switches
 -- Owners and admins switch single AI features on or off. Background features stay off until
 -- switched on here; interactive ones are on unless switched off.
-create function public.ai_set_feature(p_tenant uuid, p_feature text, p_enabled boolean) returns void
+alter table public.ai_settings add column background jsonb not null default '{}'::jsonb
+  check (jsonb_typeof(background) = 'object' and pg_column_size(background) <= 2000);
+
+-- Switches a feature's automatic (background) runs on or off for a business.
+create function public.ai_set_background(p_tenant uuid, p_feature text, p_enabled boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not app.can_write(p_tenant, 'admin') then raise exception 'not authorized' using errcode = '42501'; end if;
-  if not exists (select 1 from public.ai_features where key = p_feature) then raise exception 'unknown AI feature' using errcode = '22023'; end if;
+  if not exists (select 1 from public.ai_features where key = p_feature and background_allowed) then
+    raise exception 'unknown AI feature' using errcode = '22023';
+  end if;
+  if p_enabled is null then raise exception 'invalid value' using errcode = '22023'; end if;
   insert into public.ai_settings (tenant_id) values (p_tenant) on conflict do nothing;
-  update public.ai_settings set features = features || jsonb_build_object(p_feature, p_enabled), updated_at = now()
+  update public.ai_settings set background = background || jsonb_build_object(p_feature, p_enabled), updated_at = now()
   where tenant_id = p_tenant;
-  perform app.audit('ai.feature_changed', p_tenant, 'ai_feature', p_feature, jsonb_build_object('enabled', p_enabled));
+  perform app.audit('ai.background_changed', p_tenant, 'ai_feature', p_feature, jsonb_build_object('enabled', p_enabled));
 end $$;
 
-revoke all on function public.ai_set_feature(uuid, text, boolean) from public, anon;
-grant execute on function public.ai_set_feature(uuid, text, boolean) to authenticated, service_role;
+revoke all on function public.ai_set_background(uuid, text, boolean) from public, anon;
+grant execute on function public.ai_set_background(uuid, text, boolean) to authenticated, service_role;
 
 -- ---------------------------------------------------------------- nightly upkeep
 -- Same as phase C, plus: chats untouched for 180 days are deleted.

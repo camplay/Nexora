@@ -72,14 +72,14 @@ async function proposeAll(
 /** Which automatic AI features are on (they are off until switched on). */
 export async function getFeatureSwitches(tenantId: string) {
   const supabase = await createUserClient();
-  const { data } = await supabase.from("ai_settings").select("features").eq("tenant_id", tenantId).maybeSingle();
-  const f = (data?.features ?? {}) as Record<string, unknown>;
+  const { data } = await supabase.from("ai_settings").select("background").eq("tenant_id", tenantId).maybeSingle();
+  const f = (data?.background ?? {}) as Record<string, unknown>;
   return { lead_response: f.lead_response === true, reply_draft: f.reply_draft === true };
 }
 
 export async function setFeature(tenantId: string, feature: string, enabled: boolean) {
   const supabase = await createUserClient();
-  const { error } = await supabase.rpc("ai_set_feature", { p_tenant: tenantId, p_feature: feature, p_enabled: enabled });
+  const { error } = await supabase.rpc("ai_set_background", { p_tenant: tenantId, p_feature: feature, p_enabled: enabled });
   if (error) throw new Error(error.message.includes("not authorized") ? "Only owners and admins can change this." : error.message);
 }
 
