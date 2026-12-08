@@ -2,6 +2,10 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/server/db/admin";
 import { formatPhone } from "@/lib/crm";
 import { sendSms, smsText, validTwilioSignature, webhookBase } from "@/server/integrations/twilio";
+import { replyToInboundText } from "@/server/jobs/ai-triggers";
+
+// The optional AI reply runs after Twilio gets its answer.
+export const maxDuration = 60;
 
 /**
  * Incoming texts from Twilio. Set each Nexora number's "A message comes in" webhook to
@@ -54,6 +58,11 @@ export async function POST(request: NextRequest) {
         console.error("twilio inbound: owner alert failed", e);
       }
     });
+  }
+  if (r.known && !r.duplicate && !r.keyword && r.tenant_id && params.From && params.MessageSid) {
+    const input = { tenantId: r.tenant_id, from: params.From, messageSid: params.MessageSid };
+    // Off unless the business switched on "Draft replies to incoming texts" (AI > Settings).
+    after(() => replyToInboundText(input));
   }
   return twiml();
 }

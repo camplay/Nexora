@@ -12,7 +12,11 @@ import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import { twilioConfigured } from "@/server/integrations/twilio";
 import * as messaging from "@/server/services/messaging";
+import { aiConfigured } from "@/server/services/ai";
 import { NewTextForm, ReplyForm } from "./forms";
+
+// "Draft with AI" runs one AI request.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Conversations" };
 
@@ -55,6 +59,7 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
   const base = `/app/${slug}/conversations`;
   const canSend = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
   const isAdmin = roleAtLeast(ctx.role, "admin");
+  const aiDraft = canSend && aiConfigured();
 
   const [account, conversations] = await Promise.all([messaging.getAccount(ctx.tenant.id), messaging.listConversations(ctx.tenant.id)]);
   let selectedId = typeof sp.c === "string" && /^[0-9a-f-]{36}$/i.test(sp.c) ? sp.c : null;
@@ -171,7 +176,7 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
                 })}
               </ol>
               {canSend && selected.phone !== account?.owner_alert_phone && (
-                <div className="border-t p-4"><ReplyForm slug={slug} conversationId={selected.id} /></div>
+                <div className="border-t p-4"><ReplyForm slug={slug} conversationId={selected.id} aiDraft={aiDraft} /></div>
               )}
             </Card>
           ) : (

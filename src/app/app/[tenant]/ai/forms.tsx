@@ -10,13 +10,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MODE_HELP, MODE_LABELS, type AiMode } from "@/lib/ai-actions";
 import { cn } from "@/lib/utils";
-import { decideActionAction, setActionModeAction, setCeilingAction } from "./actions";
+import {
+  askAssistantAction, decideActionAction, deleteChatAction, nextStepAction, setActionModeAction, setCeilingAction, setFeatureAction,
+  type NextStepState,
+} from "./actions";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
 
 const TABS = [
   { segment: "", label: "Home" },
+  { segment: "assistant", label: "Assistant" },
   { segment: "approvals", label: "Approvals" },
   { segment: "activity", label: "Activity" },
   { segment: "usage", label: "Usage and credits" },
@@ -32,7 +36,7 @@ export function AiTabs({ approvals }: { approvals?: number }) {
     <nav aria-label="AI sections" className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b px-1">
       {TABS.map((t) => {
         const href = t.segment ? `${base}/${t.segment}` : base;
-        const active = pathname === href;
+        const active = t.segment === "assistant" ? pathname.startsWith(href) : pathname === href;
         return (
           <Link
             key={t.segment}
@@ -186,5 +190,99 @@ export function CeilingForm({ slug, ceiling, canRaise, canEdit }: { slug: string
         </div>
       )}
     </form>
+  );
+}
+
+/** Ask the assistant. Each submit gets its own id so a double click is one request. */
+export function AskForm({ slug, thread, disabled }: { slug: string; thread?: string; disabled?: boolean }) {
+  const [state, action] = useActionState<ActionState, FormData>(askAssistantAction, {});
+  const [click, setClick] = useState(() => crypto.randomUUID());
+  return (
+    <form action={(f) => { action(f); setClick(crypto.randomUUID()); }} className="grid gap-2">
+      <input type="hidden" name="slug" value={slug} />
+      {thread && <input type="hidden" name="thread" value={thread} />}
+      <input type="hidden" name="click" value={click} />
+      <Label htmlFor="question" className="sr-only">Your question</Label>
+      <Textarea
+        id="question"
+        name="question"
+        rows={3}
+        maxLength={2000}
+        placeholder="e.g. Which leads haven't heard from us this week?"
+        disabled={disabled}
+        aria-invalid={!!state.fieldErrors?.question}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+        }}
+      />
+      <FormMessage state={state} />
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton disabled={disabled} pendingText="Thinking… (up to a minute)">Ask</SubmitButton>
+        <span className="text-caption text-muted-foreground">About 10 to 25 credits a question.</span>
+      </div>
+    </form>
+  );
+}
+
+export function DeleteChatButton({ slug, thread }: { slug: string; thread: string }) {
+  const [state, action] = useActionState<ActionState, FormData>(deleteChatAction, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="thread" value={thread} />
+      <SubmitButton variant="ghost" size="sm" pendingText="Deleting…">Delete chat</SubmitButton>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/** On/off switch for an automatic AI feature. */
+export function FeatureSwitchForm({ slug, feature, enabled, disabled }: { slug: string; feature: string; enabled: boolean; disabled: boolean }) {
+  const [state, action] = useActionState<ActionState, FormData>(setFeatureAction, {});
+  return (
+    <form action={action} className="flex items-center gap-3">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="feature" value={feature} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      {!disabled && <SubmitButton variant={enabled ? "outline" : "default"} pendingText="Saving…">{enabled ? "Switch off" : "Switch on"}</SubmitButton>}
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/** "Suggest next step" for one customer, with the answer shown in place. */
+export function NextStepCard({ slug, contactId }: { slug: string; contactId: string }) {
+  const [state, action] = useActionState<NextStepState, FormData>(nextStepAction, {});
+  const [click, setClick] = useState(() => crypto.randomUUID());
+  const r = state.result;
+  return (
+    <div className="grid gap-3">
+      {r && (
+        <div className="grid gap-2 text-label">
+          <p>{r.summary}</p>
+          <p><span className="font-semibold">Next step:</span> {r.nextStep}</p>
+          {r.message && (
+            <div className="rounded-md border bg-muted/40 p-3">
+              <p className="text-caption text-muted-foreground">Message you could send</p>
+              <p className="whitespace-pre-wrap">{r.message}</p>
+            </div>
+          )}
+          {r.proposed > 0 && (
+            <p>
+              AI suggested {r.proposed === 1 ? "1 action" : `${r.proposed} actions`}.{" "}
+              <Link className="text-info-ink underline underline-offset-4" href={`/app/${slug}/ai`}>Review them</Link>
+            </p>
+          )}
+        </div>
+      )}
+      <form action={(f) => { action(f); setClick(crypto.randomUUID()); }} className="flex flex-wrap items-center gap-3">
+        <input type="hidden" name="slug" value={slug} />
+        <input type="hidden" name="contactId" value={contactId} />
+        <input type="hidden" name="click" value={click} />
+        <SubmitButton variant="outline" pendingText="Thinking…">{r ? "Ask again" : "Suggest next step"}</SubmitButton>
+        <span className="text-caption text-muted-foreground">About 4 credits</span>
+      </form>
+      <FormMessage state={{ error: state.error }} />
+    </div>
   );
 }

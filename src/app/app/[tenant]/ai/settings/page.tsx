@@ -6,8 +6,9 @@ import { MODE_LABELS, modeRank, modesUpTo, type AiMode } from "@/lib/ai-actions"
 import { ROLE_LABELS, roleAtLeast } from "@/server/auth/roles";
 import { getAiBalance } from "@/server/services/ai";
 import * as aiActions from "@/server/services/ai-actions";
+import { getFeatureSwitches } from "@/server/services/ai-assistant";
 import { AiSwitchForm } from "../../settings/forms";
-import { ActionModeForm, AiTabs, CeilingForm } from "../forms";
+import { ActionModeForm, AiTabs, CeilingForm, FeatureSwitchForm } from "../forms";
 import { DemoPlaceholder, aiPageContext } from "../shared";
 
 export const metadata: Metadata = { title: "AI settings" };
@@ -21,7 +22,11 @@ export default async function AiSettingsPage({ params }: PageProps<"/app/[tenant
   const owner = roleAtLeast(ctx.role, "owner");
   const admin = roleAtLeast(ctx.role, "admin");
   const canEdit = admin && ctx.canWrite;
-  const [balance, settings] = await Promise.all([getAiBalance(ctx.tenant.id), aiActions.getAutonomySettings(ctx.tenant.id)]);
+  const [balance, settings, switches] = await Promise.all([
+    getAiBalance(ctx.tenant.id),
+    aiActions.getAutonomySettings(ctx.tenant.id),
+    getFeatureSwitches(ctx.tenant.id),
+  ]);
   const on = balance?.enabled ?? false;
 
   return (
@@ -54,6 +59,32 @@ export default async function AiSettingsPage({ params }: PageProps<"/app/[tenant
           </CardHeader>
           <CardContent>
             <CeilingForm slug={slug} ceiling={settings.ceiling} canRaise={owner && ctx.canWrite} canEdit={canEdit} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Automatic AI</CardTitle>
+            <CardDescription>
+              AI that runs by itself when something happens. Each run uses credits (about 3 for a new lead, under 1 for a text). If credits run out it simply skips. What it prepares follows your settings below.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid divide-y">
+            {[
+              { key: "lead_response", label: "Answer new website leads", text: "When someone sends your website form, AI summarizes it, rates the lead, plans a follow-up task and drafts a first reply." },
+              { key: "reply_draft", label: "Reply to incoming texts", text: "When a customer texts you, AI writes a reply. Whether it is sent, waits for approval or is only suggested depends on the “Send a text” setting." },
+            ].map((f) => {
+              const on = switches[f.key as keyof typeof switches];
+              return (
+                <div key={f.key} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div>
+                    <p className="flex items-center gap-2 text-body font-semibold">{f.label} <StatusBadge tone={on ? "active" : "neutral"}>{on ? "On" : "Off"}</StatusBadge></p>
+                    <p className="mt-0.5 text-label text-muted-foreground">{f.text}</p>
+                  </div>
+                  <FeatureSwitchForm slug={slug} feature={f.key} enabled={on} disabled={!canEdit} />
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
 

@@ -12,6 +12,8 @@ import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
+import { aiConfigured } from "@/server/services/ai";
+import { NextStepCard } from "../../ai/forms";
 import { formatTimeInZone, STATUS_LABELS } from "@/lib/booking";
 import { STATUS_TONE } from "../../appointments/tabs";
 import {
@@ -25,6 +27,9 @@ import {
   TaskForm,
   TaskToggle,
 } from "../crm-forms";
+
+// "Suggest next step" runs one AI request.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Contact" };
 
@@ -172,6 +177,15 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
         </div>
 
         <div className="grid min-w-0 content-start gap-6">
+          {canEdit && aiConfigured() && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">Next step <StatusBadge tone="active">AI</StatusBadge></CardTitle>
+                <CardDescription>AI reads this customer&apos;s history and suggests what to do next.</CardDescription>
+              </CardHeader>
+              <CardContent><NextStepCard slug={slug} contactId={contact.id} /></CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Appointments</CardTitle>

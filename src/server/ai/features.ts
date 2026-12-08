@@ -23,6 +23,10 @@ export const FEATURES = {
   field_rewrite: { label: "Rewrite with AI", tier: "standard", maxOutputTokens: 2000, timeoutSeconds: 45, promptVersion: "field_rewrite@2", minRole: "admin", typicalCredits: 2 },
   seo_suggest: { label: "SEO suggestions", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "seo_suggest@2", minRole: "admin", typicalCredits: 3 },
   alt_text: { label: "Photo descriptions", tier: "fast", maxOutputTokens: 500, timeoutSeconds: 30, promptVersion: "alt_text@2", minRole: "admin", typicalCredits: 0.1 },
+  assistant: { label: "AI assistant", tier: "standard", maxOutputTokens: 2500, timeoutSeconds: 50, promptVersion: "assistant@1", minRole: "viewer", typicalCredits: 15 },
+  sales_assist: { label: "Lead next step", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "sales_assist@1", minRole: "staff", typicalCredits: 4 },
+  reply_draft: { label: "Reply drafts", tier: "fast", maxOutputTokens: 800, timeoutSeconds: 30, promptVersion: "reply_draft@1", minRole: "staff", typicalCredits: 0.5 },
+  lead_response: { label: "New lead response", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "lead_response@1", minRole: "staff", typicalCredits: 3 },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURES;

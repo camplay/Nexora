@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { Send, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { draftReplyAction } from "../ai/actions";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,9 +21,24 @@ function segments(text: string) {
   return text.length <= one ? 1 : Math.ceil(text.length / part);
 }
 
-export function ReplyForm({ slug, conversationId, phone, disabled }: { slug: string; conversationId?: string; phone?: string; disabled?: boolean }) {
+export function ReplyForm({ slug, conversationId, phone, disabled, aiDraft }: { slug: string; conversationId?: string; phone?: string; disabled?: boolean; aiDraft?: boolean }) {
   const [state, action] = useActionState<ActionState, FormData>(sendTextAction, {});
   const [text, setText] = useState("");
+  const [drafting, startDraft] = useTransition();
+  const [draftNote, setDraftNote] = useState<ActionState>({});
+  const draft = () =>
+    startDraft(async () => {
+      const f = new FormData();
+      f.set("slug", slug);
+      f.set("conversationId", conversationId ?? "");
+      f.set("click", crypto.randomUUID());
+      const r = await draftReplyAction({}, f);
+      if (r.draft) {
+        setText(r.draft.reply);
+        const notes = [...(r.draft.needsPerson ? ["Check this one carefully: the customer asked something AI couldn't answer from your details."] : []), ...r.draft.warnings];
+        setDraftNote(notes.length ? { error: notes.join(" ") } : { message: "Draft ready. Edit it, then send." });
+      } else setDraftNote({ error: r.error ?? "AI couldn't write a draft." });
+    });
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state.ok) {
@@ -54,11 +71,17 @@ export function ReplyForm({ slug, conversationId, phone, disabled }: { slug: str
         <SubmitButton pendingText="Sending…" disabled={disabled || !text.trim()}>
           <Send className="size-4" aria-hidden /> Send text
         </SubmitButton>
+        {aiDraft && conversationId && (
+          <Button type="button" variant="outline" onClick={draft} disabled={disabled || drafting} aria-busy={drafting}>
+            <Sparkles className="size-4" aria-hidden /> {drafting ? "Drafting…" : "Draft with AI"}
+          </Button>
+        )}
         <span className="text-caption text-muted-foreground tabular-nums">
           {text.length}/1600{n > 1 ? ` · ${n} texts` : ""}
         </span>
       </div>
       <FormMessage state={state} />
+      {aiDraft && <FormMessage state={draftNote} />}
     </form>
   );
 }

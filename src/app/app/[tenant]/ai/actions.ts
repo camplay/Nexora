@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/forms/form-bits";
 import { ACTION_PARAMS, AI_MODES, EDITABLE_FIELD, isRunnable } from "@/lib/ai-actions";
@@ -9,6 +9,7 @@ import { requireTenantRole } from "@/server/auth/tenant";
 import { errorMessage } from "@/server/actions";
 import { executeAction } from "@/server/ai/actions/execute";
 import * as aiActions from "@/server/services/ai-actions";
+import * as aiAssistant from "@/server/services/ai-assistant";
 
 const str = (form: FormData, key: string) => String(form.get(key) ?? "");
 
@@ -95,6 +96,84 @@ export async function setCeilingAction(_: ActionState, form: FormData): Promise<
     await aiActions.setAutonomyCeiling(ctx.tenant.id, mode);
     revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
     return { ok: true, message: "Saved." };
+  } catch (e) {
+    return oops(e);
+  }
+}
+
+// ---------------------------------------------------------------- assistant and helpers
+
+const FEATURE_SWITCHES = ["lead_response", "reply_draft"] as const;
+
+/** Owners and admins switch the automatic AI features on or off. */
+export async function setFeatureAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+    const feature = z.enum(FEATURE_SWITCHES).parse(form.get("feature"));
+    const on = str(form, "enabled") === "true";
+    await aiAssistant.setFeature(ctx.tenant.id, feature, on);
+    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    return { ok: true, message: on ? "Switched on." : "Switched off." };
+  } catch (e) {
+    return oops(e);
+  }
+}
+
+export async function askAssistantAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string | null = null;
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "viewer");
+    const question = str(form, "question").trim();
+    if (!question) return { error: "Type a question first.", fieldErrors: { question: "Type a question first." } };
+    if (question.length > 2000) return { error: "Keep questions under 2,000 characters.", fieldErrors: { question: "Too long." } };
+    const thread = z.uuid().safeParse(form.get("thread"));
+    const click = z.uuid().safeParse(form.get("click"));
+    const id = await aiAssistant.askAssistant(ctx, thread.success ? thread.data : null, question, click.success ? click.data : crypto.randomUUID());
+    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    target = `/app/${ctx.tenant.slug}/ai/assistant?t=${id}`;
+  } catch (e) {
+    return oops(e);
+  }
+  redirect(target);
+}
+
+export async function deleteChatAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let slug = "";
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "viewer");
+    slug = ctx.tenant.slug;
+    await aiAssistant.deleteThread(ctx.tenant.id, z.uuid().parse(form.get("thread")));
+    revalidatePath(`/app/${slug}/ai/assistant`);
+  } catch (e) {
+    return oops(e);
+  }
+  redirect(`/app/${slug}/ai/assistant`);
+}
+
+export type NextStepState = ActionState & { result?: aiAssistant.NextStep };
+
+export async function nextStepAction(_: NextStepState, form: FormData): Promise<NextStepState> {
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "staff", { write: true });
+    const contactId = z.uuid().parse(form.get("contactId"));
+    const click = z.uuid().safeParse(form.get("click"));
+    const result = await aiAssistant.suggestNextStep(ctx, contactId, click.success ? click.data : crypto.randomUUID());
+    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    return { ok: true, result };
+  } catch (e) {
+    return oops(e);
+  }
+}
+
+export type DraftState = ActionState & { draft?: aiAssistant.ReplyDraft };
+
+export async function draftReplyAction(_: DraftState, form: FormData): Promise<DraftState> {
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "staff", { write: true });
+    const conversationId = z.uuid().parse(form.get("conversationId"));
+    const click = z.uuid().safeParse(form.get("click"));
+    const draft = await aiAssistant.draftTextReply(ctx, conversationId, click.success ? click.data : crypto.randomUUID());
+    return { ok: true, draft };
   } catch (e) {
     return oops(e);
   }
