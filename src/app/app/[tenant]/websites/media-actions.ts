@@ -18,7 +18,7 @@ const pathSchema = z.string().regex(/^[0-9a-f-]{36}\/[a-z0-9][a-z0-9-]{0,80}\.(j
 
 export async function listMediaAction(slug: string): Promise<Result<MediaItem[]>> {
   try {
-    const ctx = await requireTenantRole(slug, "admin");
+    const ctx = await requireTenantRole(slug, "staff");
     return { ok: true, data: await media.listMedia(ctx.tenant.id) };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
@@ -27,7 +27,7 @@ export async function listMediaAction(slug: string): Promise<Result<MediaItem[]>
 
 export async function startUploadAction(slug: string, ext: string): Promise<Result<{ path: string; token: string }>> {
   try {
-    const ctx = await requireTenantRole(slug, "admin", { write: true });
+    const ctx = await requireTenantRole(slug, "staff", { write: true });
     const parsed = z.enum(MEDIA_EXTENSIONS).safeParse(ext);
     if (!parsed.success) return { ok: false, error: "Choose a JPG, PNG, WebP, GIF or AVIF image." };
     const target = await media.createUploadTarget(ctx.tenant.id, parsed.data);
@@ -39,7 +39,7 @@ export async function startUploadAction(slug: string, ext: string): Promise<Resu
 
 export async function finishUploadAction(slug: string, path: string): Promise<Result<{ url: string }>> {
   try {
-    const ctx = await requireTenantRole(slug, "admin", { write: true });
+    const ctx = await requireTenantRole(slug, "staff", { write: true });
     const parsed = pathSchema.safeParse(path);
     if (!parsed.success) return { ok: false, error: "That upload wasn't found." };
     const url = await media.confirmUpload(ctx.tenant.id, parsed.data);

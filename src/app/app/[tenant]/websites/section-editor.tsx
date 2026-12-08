@@ -24,7 +24,7 @@ function move<T>(list: T[], i: number, j: number) {
 }
 
 /** Editor for the ordered list of blocks on one page. Saves a draft; publishing is separate. */
-export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = false }: { slug: string; siteId: string; pageId: string; initial: StoredSection[]; editable: boolean; /** Show the AI helpers. */ ai?: boolean }) {
+export function SectionEditor({ slug, siteId, pageId, initial, editable, structure = true, ai = false }: { slug: string; siteId: string; pageId: string; initial: StoredSection[]; editable: boolean; /** May add, remove, move, hide and restyle blocks. Off for content-only editors. */ structure?: boolean; /** Show the AI helpers. */ ai?: boolean }) {
   const [sections, setSections] = useState<StoredSection[]>(initial);
   const [open, setOpen] = useState<string | null>(initial[0]?.id ?? null);
   const [dirty, setDirty] = useState(false);
@@ -53,7 +53,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = fa
     <AiEditorProvider value={{ slug, siteId, enabled: editable && ai }}>
     <div className="grid gap-4">
       <div className="flex justify-end empty:hidden"><DescribePhotosButton sections={sections} onChange={update} /></div>
-      {sections.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-body text-muted-foreground">This page has no blocks yet. Add one below.</p>}
+      {sections.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-body text-muted-foreground">{structure ? "This page has no blocks yet. Add one below." : "This page has no blocks yet. Ask Nexora to add some."}</p>}
       <ol className="grid gap-3">
         {sections.map((s, i) => {
           const def = SECTIONS[s.type as SectionType];
@@ -74,7 +74,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = fa
                   {s.hidden && <span className="rounded bg-muted px-1.5 text-caption text-muted-foreground">Hidden</span>}
                   {!check.ok && <span className="rounded bg-destructive-subtle px-1.5 text-caption text-destructive">Needs fixing</span>}
                 </button>
-                {editable && (
+                {editable && structure && (
                   <div className="flex items-center gap-1">
                     <Button type="button" size="icon" variant="ghost" aria-label={`Move ${def?.label} up`} disabled={i === 0} onClick={() => update(move(sections, i, i - 1))}><ArrowUp className="size-4" /></Button>
                     <Button type="button" size="icon" variant="ghost" aria-label={`Move ${def?.label} down`} disabled={i === sections.length - 1} onClick={() => update(move(sections, i, i + 1))}><ArrowDown className="size-4" /></Button>
@@ -94,7 +94,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = fa
                 <fieldset disabled={!editable} className="grid gap-4 border-t p-4">
                   <p className="text-label text-muted-foreground">{def.description}</p>
                   {!check.ok && <p role="alert" className="text-label text-destructive">{check.error}</p>}
-                  {Object.keys(def.variants).length > 1 && (
+                  {structure && Object.keys(def.variants).length > 1 && (
                     <div className="grid gap-1.5">
                       <Label htmlFor={`${s.id}-variant`}>Layout</Label>
                       <select id={`${s.id}-variant`} className={selectClass} value={String(s.data.variant ?? "")} onChange={(e) => patch(s.id, (x) => ({ ...x, data: { ...x.data, variant: e.target.value } }))}>
@@ -112,7 +112,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, ai = fa
         })}
       </ol>
 
-      {editable && (
+      {editable && structure && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed p-3">
           <div className="grid min-w-56 flex-1 gap-1.5">
             <Label htmlFor="add-block">Add a block</Label>
