@@ -206,6 +206,59 @@ do $$ declare site jsonb; pg jsonb; begin
 end $$;
 reset role;
 
+-- Image library: each business's files sit in its own folder ------------------------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into storage.objects (bucket_id, name) values ('site-media', (select a from t_ids) || '/lawn-1.webp');
+select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 1, 'Owner A sees own image');
+create temp table t_dom as select id from public.domains where hostname = 'www.acme-lawn.test';
+grant select on t_dom to authenticated;
+select nx_test.expect_error(format($$insert into storage.objects (bucket_id, name) values ('site-media', %L)$$,
+  (select b from t_ids) || '/a-into-b.webp'), 'Owner A cannot upload into B folder');
+select nx_test.expect_error(format($$insert into storage.objects (bucket_id, name) values ('site-media', %L)$$,
+  (select a from t_ids) || '/evil.svg'), 'SVG files are refused');
+select nx_test.expect_error($$insert into storage.objects (bucket_id, name) values ('site-media', 'no-folder.webp')$$,
+  'Files outside a business folder are refused');
+do $$ begin
+  if public.media_usage('lawn-1.webp') <> 0 then raise exception 'FAIL: unused image counted as used'; end if;
+  update public.pages set sections = '[{"type":"hero","data":{"image":"https://x/lawn-1.webp"}}]'
+    where site_id = (select id from t_site);
+  if public.media_usage('lawn-1.webp') <> 1 then raise exception 'FAIL: image in a draft not counted'; end if;
+end $$;
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_error(format($$insert into storage.objects (bucket_id, name) values ('site-media', %L)$$,
+  (select a from t_ids) || '/staff.webp'), 'Staff cannot upload images');
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 0, 'B cannot list A images');
+select nx_test.expect_error(format($$insert into storage.objects (bucket_id, name) values ('site-media', %L)$$,
+  (select a from t_ids) || '/b-into-a.webp'), 'B cannot upload into A folder');
+delete from storage.objects where bucket_id = 'site-media';
+do $$ begin
+  if public.media_usage('lawn-1.webp') <> 0 then raise exception 'FAIL: B can see where A uses images'; end if;
+end $$;
+select nx_test.expect_error(format($$select public.admin_set_domain_status(%L, 'active', '{}')$$, (select id from t_dom)),
+  'B cannot set domain status');
+
+set local role anon;
+select nx_test.expect_count('select * from storage.objects', 0, 'anon cannot list images');
+reset role;
+select nx_test.as_postgres();
+do $$ begin
+  if not exists (select 1 from storage.objects where name like '%/lawn-1.webp') then raise exception 'FAIL: B deleted A image'; end if;
+end $$;
+
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ declare d public.domains; begin
+  select * into d from public.domains where hostname = 'www.acme-lawn.test';
+  d := public.admin_set_domain_status(d.id, 'active', '{"configured_by":"CNAME"}');
+  if d.status <> 'active' or d.verified_at is null then raise exception 'FAIL: admin domain status update'; end if;
+end $$;
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+delete from storage.objects where bucket_id = 'site-media';
+select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 0, 'Owner A can delete own image');
+
 -- Suspended tenant becomes read-only for its members ------------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
 select public.admin_set_tenant_status((select a from t_ids), 'suspended', 'test');

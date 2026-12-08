@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Globe } from "lucide-react";
+import { Globe, ImageIcon } from "lucide-react";
 import { EmptyState, PageContainer, PageHeader } from "@/components/shell/page-header";
 import { SectionPlaceholder } from "@/components/shell/section-placeholder";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,11 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
 
   return (
     <PageContainer>
-      <PageHeader title="Websites" description="Build, preview and publish your business website." />
+      <PageHeader
+        title="Websites"
+        description="Build, preview and publish your business website."
+        actions={roleAtLeast(ctx.role, "admin") ? <Button asChild variant="outline"><Link href={`/app/${slug}/websites/media`}><ImageIcon className="size-4" aria-hidden /> Image library</Link></Button> : undefined}
+      />
       <div className="grid gap-6">
         {sites.length === 0 && !editable && (
           <EmptyState icon={Globe} title="No website yet" description="An owner or admin can create your website here." />

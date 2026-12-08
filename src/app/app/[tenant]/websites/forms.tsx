@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
 import { FONT_CHOICES, PALETTES, type SiteTheme } from "@/site-engine/theme";
 import type { SiteSettings, PageSeo } from "@/site-engine/settings";
+import { ImageFormField } from "./image-picker";
 import {
   addDomainAction,
   createPageAction,
@@ -154,8 +155,8 @@ export function DesignForm({ slug, siteId, theme, editable }: { slug: string; si
             </select>
           </Field>
         </div>
-        <Field label="Logo image link" htmlFor="logoUrl" hint="A full https:// link to your logo. Uploads arrive with the image library. Leave empty to show your business name.">
-          <Input id="logoUrl" name="logoUrl" type="url" defaultValue={theme.logoUrl} />
+        <Field label="Logo" htmlFor="logoUrl" hint="Upload your logo or paste a full https:// link. Leave empty to show your business name.">
+          <ImageFormField id="logoUrl" name="logoUrl" defaultValue={theme.logoUrl} slug={slug} disabled={!editable} />
         </Field>
       </fieldset>
       <FormMessage state={state} />
@@ -186,8 +187,8 @@ export function SiteSettingsForm({ slug, siteId, name, settings, editable }: { s
         <Field label="Default description for Google" htmlFor="seo_description" className="md:col-span-2" hint="Used when a page has no description of its own. About 150 characters works best.">
           <Textarea id="seo_description" name="seo_description" defaultValue={settings.seo.description} maxLength={300} rows={2} />
         </Field>
-        <Field label="Sharing image link" htmlFor="seo_ogImage" hint="Shown when a page is shared on social media or in texts. Full https:// link.">
-          <Input id="seo_ogImage" name="seo_ogImage" type="url" defaultValue={settings.seo.ogImage} />
+        <Field label="Sharing image" htmlFor="seo_ogImage" hint="Shown when a page is shared on social media or in texts. A wide photo works best.">
+          <ImageFormField id="seo_ogImage" name="seo_ogImage" defaultValue={settings.seo.ogImage} slug={slug} disabled={!editable} />
         </Field>
         <Field label="Footer text" htmlFor="footerText">
           <Input id="footerText" name="footerText" defaultValue={settings.footerText} maxLength={400} />
@@ -284,8 +285,8 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable }: { slug
         <Field label="Title in Google" htmlFor="seo_title" hint="Leave empty to use the page title. Under 60 characters works best.">
           <Input id="seo_title" name="seo_title" defaultValue={page.seo.title} maxLength={70} />
         </Field>
-        <Field label="Sharing image link" htmlFor="pd-og" hint="Optional. Full https:// link.">
-          <Input id="pd-og" name="seo_ogImage" type="url" defaultValue={page.seo.ogImage} />
+        <Field label="Sharing image" htmlFor="pd-og" hint="Optional. Uses the site's sharing image when empty.">
+          <ImageFormField id="pd-og" name="seo_ogImage" defaultValue={page.seo.ogImage} slug={slug} disabled={!editable} />
         </Field>
         <Field label="Description in Google" htmlFor="seo_description" className="md:col-span-2" hint="About 150 characters. Leave empty to use the site default.">
           <Textarea id="seo_description" name="seo_description" defaultValue={page.seo.description} maxLength={300} rows={2} />
