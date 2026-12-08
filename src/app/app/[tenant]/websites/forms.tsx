@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/
 import { FONT_CHOICES, PALETTES, type SiteTheme } from "@/site-engine/theme";
 import type { SiteSettings, PageSeo } from "@/site-engine/settings";
 import { ImageFormField } from "./image-picker";
+import { SuggestSeoButton, type SeoFill } from "./ai-tools";
 import {
   addDomainAction,
   checkDomainAction,
@@ -316,7 +317,7 @@ function GooglePreview({ title, url, description }: { title: string; url: string
   );
 }
 
-export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoContext }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean; seoContext: SeoPreviewContext }) {
+export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoContext, ai = false }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean; seoContext: SeoPreviewContext; /** Show "Suggest with AI". */ ai?: boolean }) {
   const [state, action] = useActionState<ActionState, FormData>(savePageDetailsAction, {});
   const fe = state.fieldErrors ?? {};
   const isHome = page.path === "";
@@ -325,8 +326,21 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoConte
   const [seoDescription, setSeoDescription] = useState(page.seo.description);
   const hasAdvanced = Boolean(page.seo.ogTitle || page.seo.ogDescription || page.seo.canonical || page.seo.focusKeyword);
   const advancedError = Boolean(fe.seo_canonical || fe.seo_ogTitle || fe.seo_ogDescription || fe.seo_focusKeyword);
+  const formRef = useRef<HTMLFormElement>(null);
+  const applySuggestion = (s: SeoFill) => {
+    setSeoTitle(s.title);
+    setSeoDescription(s.description);
+    // The advanced fields are plain inputs: fill them in place and open the section so they're seen.
+    const form = formRef.current;
+    if (!form) return;
+    for (const [name, value] of [["seo_focusKeyword", s.focusKeyword], ["seo_ogTitle", s.ogTitle], ["seo_ogDescription", s.ogDescription]] as const) {
+      const el = form.elements.namedItem(name);
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.value = value;
+    }
+    form.querySelector("details")?.setAttribute("open", "");
+  };
   return (
-    <form action={action} className="grid gap-5" noValidate>
+    <form ref={formRef} action={action} className="grid gap-5" noValidate>
       <Hidden values={{ slug, siteId, pageId }} />
       <fieldset disabled={!editable} className="grid gap-5">
         <Field label="Page title (menu name)" htmlFor="pd-title" error={fe.title}>
@@ -338,6 +352,7 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoConte
             <input id="pd-path" name="path" defaultValue={page.path} disabled={isHome} className="h-9 w-full bg-transparent px-1 text-body outline-none disabled:opacity-60" />
           </div>
         </Field>
+        {editable && ai && <SuggestSeoButton slug={slug} siteId={siteId} pageId={pageId} onSuggest={applySuggestion} />}
         <Field label="Title in Google" htmlFor="seo_title" error={fe.seo_title} hint="Leave empty to use the page title. 30 to 60 characters works best.">
           <div className="grid gap-1">
             <Input id="seo_title" name="seo_title" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={70} />

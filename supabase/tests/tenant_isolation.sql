@@ -259,6 +259,26 @@ select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
 delete from storage.objects where bucket_id = 'site-media';
 select nx_test.expect_count('select * from storage.objects where bucket_id = ''site-media''', 0, 'Owner A can delete own image');
 
+-- AI usage: owners record usage for their own business only; members read their own --------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.record_ai_usage((select a from t_ids), 'field_rewrite', 'claude-sonnet-5-5', 1000, 200, 4000);
+select nx_test.expect_count('select * from public.ai_usage', 1, 'Owner A sees own AI usage');
+do $$ begin
+  if public.ai_spend_this_month((select a from t_ids)) <> 4000 then raise exception 'FAIL: AI spend total'; end if;
+end $$;
+select nx_test.expect_error($$insert into public.ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cost_micro_usd)
+  select a, 'field_rewrite', 'x', 0, 0, 0 from t_ids$$, 'Owner A cannot insert AI usage directly');
+select nx_test.expect_error(format($$select public.record_ai_usage(%L, 'field_rewrite', 'x', 1, 1, 1)$$, (select b from t_ids)),
+  'Owner A cannot record usage for B');
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_error(format($$select public.record_ai_usage(%L, 'field_rewrite', 'x', 1, 1, 1)$$, (select a from t_ids)),
+  'Staff cannot use AI on the website');
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from public.ai_usage', 0, 'B cannot read A AI usage');
+do $$ begin
+  if public.ai_spend_this_month((select a from t_ids)) <> 0 then raise exception 'FAIL: B sees A AI spend'; end if;
+end $$;
+
 -- Suspended tenant becomes read-only for its members ------------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
 select public.admin_set_tenant_status((select a from t_ids), 'suspended', 'test');
