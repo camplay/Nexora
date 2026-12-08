@@ -66,8 +66,8 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
                   className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded px-1 text-left focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <ChevronDown className={`size-4 shrink-0 transition ${isOpen ? "" : "-rotate-90"}`} aria-hidden />
-                  <span className="font-medium">{i + 1}. {def?.label ?? s.type}</span>
-                  <span className="truncate text-label text-muted-foreground">{String(s.data.heading ?? "")}</span>
+                  <span className="shrink-0 font-medium">{i + 1}. {def?.label ?? s.type}</span>
+                  <span className="hidden truncate text-label text-muted-foreground sm:inline">{String(s.data.heading ?? "")}</span>
                   {s.hidden && <span className="rounded bg-muted px-1.5 text-caption text-muted-foreground">Hidden</span>}
                   {!check.ok && <span className="rounded bg-destructive-subtle px-1.5 text-caption text-destructive">Needs fixing</span>}
                 </button>
@@ -122,7 +122,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slu
       )}
 
       {editable && (
-        <form action={action} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t bg-background/95 py-3 backdrop-blur">
+        <form action={action} className="sticky bottom-[calc(3.0625rem+env(safe-area-inset-bottom))] z-10 flex md:bottom-0 flex-wrap items-center gap-3 border-t bg-background/95 py-3 backdrop-blur">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="siteId" value={siteId} />
           <input type="hidden" name="pageId" value={pageId} />

@@ -1,6 +1,29 @@
 import { z } from "zod";
 import { image, link, text } from "./fields";
 
+/**
+ * A search-console verification code. People often paste the whole meta tag, so the code is
+ * pulled out of content="…" when present. Only token characters are allowed.
+ */
+export const verificationCode = () =>
+  z.preprocess(
+    (v) => {
+      const s = String(v ?? "").trim();
+      const m = s.match(/content\s*=\s*["']([^"']*)["']/i);
+      return m ? m[1].trim() : s;
+    },
+    z.string().max(120).regex(/^[A-Za-z0-9_\-=+/.:]*$/, "Paste just the code, or the whole meta tag Google or Bing gives you.").default(""),
+  );
+
+/** An optional canonical address: a full https:// link to the page this one duplicates. */
+export const canonicalUrlField = () =>
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === "" || /^https:\/\/[^\s"'<>]+$/.test(v), "Use a full https:// link.")
+    .default("");
+
 /** Site-wide settings stored on sites.settings: header, footer and SEO defaults. */
 export const siteSettingsSchema = z.object({
   headerCta: link(),
@@ -11,8 +34,11 @@ export const siteSettingsSchema = z.object({
       titleSuffix: text(60),
       description: text(300),
       ogImage: image(),
+      // Advanced
+      googleVerification: verificationCode(),
+      bingVerification: verificationCode(),
     })
-    .default({ titleSuffix: "", description: "", ogImage: "" }),
+    .default({ titleSuffix: "", description: "", ogImage: "", googleVerification: "", bingVerification: "" }),
 });
 export type SiteSettings = z.output<typeof siteSettingsSchema>;
 
@@ -26,6 +52,11 @@ export const pageSeoSchema = z.object({
   title: text(70),
   description: text(300),
   ogImage: image(),
+  // Advanced: social sharing text, canonical address and the phrase the page should rank for.
+  ogTitle: text(90),
+  ogDescription: text(200),
+  canonical: canonicalUrlField(),
+  focusKeyword: text(60),
 });
 export type PageSeo = z.output<typeof pageSeoSchema>;
 

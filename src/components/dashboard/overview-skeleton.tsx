@@ -8,7 +8,7 @@ export function OverviewSkeleton() {
           <Skeleton key={i} className="h-[7.5rem] rounded-xl" />
         ))}
       </div>
-      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-3">
         <Skeleton className="h-[22rem] rounded-xl xl:col-span-2" />
         <Skeleton className="h-[22rem] rounded-xl" />
       </div>

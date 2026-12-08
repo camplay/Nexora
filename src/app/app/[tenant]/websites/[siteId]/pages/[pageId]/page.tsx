@@ -6,11 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantContext } from "@/server/auth/tenant";
 import { roleAtLeast } from "@/server/auth/roles";
-import { getPage, getSite, listVersions } from "@/server/services/sites";
+import { getPage, getSite, listDomains, listVersions } from "@/server/services/sites";
+import { contentToPage } from "@/site-engine/content";
+import { seoChecks, seoScore } from "@/site-engine/seo-checks";
+import { pageDescription, pageTitle } from "@/site-engine/seo";
+import { parseSettings } from "@/site-engine/settings";
+import { SeoChecklist } from "../../../seo-checklist";
 import { parsePageSeo } from "@/site-engine/settings";
 import { PageDetailsForm, RestoreVersionButton } from "../../../forms";
 import { SectionEditor } from "../../../section-editor";
-import { previewUrl } from "../../../urls";
+import { liveUrl, previewUrl } from "../../../urls";
 
 export const metadata: Metadata = { title: "Edit page" };
 
@@ -22,7 +27,28 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
   const site = UUID.test(siteId) ? await getSite(ctx.tenant.id, siteId) : null;
   const page = site && UUID.test(pageId) ? await getPage(site.id, pageId) : null;
   if (!site || !page) notFound();
-  const versions = await listVersions(page.id);
+  const [versions, domains] = await Promise.all([listVersions(page.id), listDomains(site.id)]);
+  // SEO checks run on the saved draft, exactly as the live site would render it.
+  const settings = parseSettings(site.settings);
+  const draft = contentToPage(page.path, { title: page.title, seo: page.seo, noindex: page.noindex, sections: page.sections });
+  const seoSite = { name: site.name, settings };
+  const checks = seoChecks({
+    title: pageTitle(seoSite, draft),
+    description: pageDescription(seoSite, draft),
+    path: page.path,
+    noindex: page.noindex,
+    sections: draft.sections,
+    focusKeyword: draft.seo.focusKeyword,
+    hasShareImage: Boolean(draft.seo.ogImage || settings.seo.ogImage),
+  });
+  const base = liveUrl(site, domains);
+  const seoContext = {
+    siteName: site.name,
+    titleSuffix: settings.seo.titleSuffix,
+    pageUrl: page.path ? `${base}/${page.path}` : base,
+    // What Google gets when the page has no description of its own.
+    fallbackDescription: pageDescription(seoSite, { ...draft, seo: { ...draft.seo, description: "" } }),
+  };
   const editable = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
   const fmt = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.tenant.timezone });
 
@@ -38,7 +64,7 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
           </>
         }
       />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           <Card>
             <CardHeader>
@@ -57,9 +83,11 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
               <PageDetailsForm
                 slug={slug} siteId={site.id} pageId={page.id} editable={editable}
                 page={{ title: page.title, path: page.path, seo: parsePageSeo(page.seo), noindex: page.noindex, show_in_nav: page.show_in_nav }}
+                seoContext={seoContext}
               />
             </CardContent>
           </Card>
+          <SeoChecklist checks={checks} score={seoScore(checks)} />
           <Card>
             <CardHeader>
               <CardTitle>Published versions</CardTitle>

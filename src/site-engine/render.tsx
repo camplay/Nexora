@@ -27,7 +27,11 @@ export function SitePageView({ site, page }: { site: RenderSite; page: RenderPag
             <h1 className="font-[family-name:var(--site-font-heading)] text-4xl font-bold">{page.title}</h1>
           </div>
         ) : (
-          visible.map((s, i) => <RenderSection key={s.id} section={s} site={site} first={i === 0} />)
+          <>
+            {/* Every page needs one main heading. Only a hero at the top provides one. */}
+            {visible[0].type !== "hero" && <h1 className="sr-only">{page.seo.title || page.title}</h1>}
+            {visible.map((s, i) => <RenderSection key={s.id} section={s} site={site} first={i === 0} />)}
+          </>
         )}
       </main>
       <SiteFooter site={site} />

@@ -84,7 +84,13 @@ export async function saveSiteSettingsAction(_: ActionState, form: FormData): Pr
       headerCta: { label: str(form, "cta_label"), href: str(form, "cta_href") },
       showPhoneInHeader: bool(form, "showPhoneInHeader"),
       footerText: str(form, "footerText"),
-      seo: { titleSuffix: str(form, "seo_titleSuffix"), description: str(form, "seo_description"), ogImage: str(form, "seo_ogImage") },
+      seo: {
+        titleSuffix: str(form, "seo_titleSuffix"),
+        description: str(form, "seo_description"),
+        ogImage: str(form, "seo_ogImage"),
+        googleVerification: str(form, "seo_googleVerification"),
+        bingVerification: str(form, "seo_bingVerification"),
+      },
     });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -157,9 +163,24 @@ export async function savePageDetailsAction(_: ActionState, form: FormData): Pro
       .safeParse({
         title: form.get("title"),
         path: page.path === "" ? "" : form.get("path"),
-        seo: { title: str(form, "seo_title"), description: str(form, "seo_description"), ogImage: str(form, "seo_ogImage") },
+        seo: {
+          title: str(form, "seo_title"),
+          description: str(form, "seo_description"),
+          ogImage: str(form, "seo_ogImage"),
+          ogTitle: str(form, "seo_ogTitle"),
+          ogDescription: str(form, "seo_ogDescription"),
+          canonical: str(form, "seo_canonical"),
+          focusKeyword: str(form, "seo_focusKeyword"),
+        },
       });
-    if (!parsed.success) return fieldErrors(parsed.error);
+    if (!parsed.success) {
+      // Name SEO errors after their form field (seo_canonical…) so they show next to it.
+      const errors = fieldErrors(parsed.error);
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "seo" && issue.path[1]) errors.fieldErrors![`seo_${String(issue.path[1])}`] ??= issue.message;
+      }
+      return errors;
+    }
     if (page.path !== "" && parsed.data.path === "") return { error: "Only the home page can use the main address.", fieldErrors: { path: "Enter an address." } };
     await sites.updatePageDetails(site.id, pageId, { ...parsed.data, noindex: bool(form, "noindex"), show_in_nav: bool(form, "show_in_nav") });
     await auditIfImpersonating(ctx, "page.updated", "page", pageId);

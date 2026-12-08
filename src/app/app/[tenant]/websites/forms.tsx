@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,8 +37,10 @@ function Hidden({ values }: { values: Record<string, string> }) {
 
 /** A one-button form for small actions (publish, move, delete…), with optional confirmation. */
 export function ActionButton({
-  action, values, label, pendingText, confirm, variant = "outline", size = "sm", showMessage = true,
+  action, values, label, pendingText, confirm, variant = "outline", size = "sm", showMessage = true, icon, disabled,
 }: {
+  /** Show only this icon; `label` becomes the accessible name and tooltip. */
+  icon?: React.ReactNode;
   action: Action;
   values: Record<string, string>;
   label: string;
@@ -46,6 +49,7 @@ export function ActionButton({
   variant?: React.ComponentProps<typeof SubmitButton>["variant"];
   size?: React.ComponentProps<typeof SubmitButton>["size"];
   showMessage?: boolean;
+  disabled?: boolean;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(action, {});
   return (
@@ -57,7 +61,11 @@ export function ActionButton({
       className="flex flex-wrap items-center gap-2"
     >
       <Hidden values={values} />
-      <SubmitButton variant={variant} size={size} pendingText={pendingText}>{label}</SubmitButton>
+      {icon ? (
+        <SubmitButton variant={variant} size="icon" ariaLabel={label} title={label} disabled={disabled}>{icon}</SubmitButton>
+      ) : (
+        <SubmitButton variant={variant} size={size} pendingText={pendingText} disabled={disabled}>{label}</SubmitButton>
+      )}
       {(showMessage || state.error) && <FormMessage state={state} />}
     </form>
   );
@@ -191,6 +199,20 @@ export function SiteSettingsForm({ slug, siteId, name, settings, editable }: { s
         <Field label="Sharing image" htmlFor="seo_ogImage" hint="Shown when a page is shared on social media or in texts. A wide photo works best.">
           <ImageFormField id="seo_ogImage" name="seo_ogImage" defaultValue={settings.seo.ogImage} slug={slug} disabled={!editable} />
         </Field>
+        <details className="group rounded-md border md:col-span-2" open={Boolean(settings.seo.googleVerification || settings.seo.bingVerification) || undefined}>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-label font-medium [&::-webkit-details-marker]:hidden">
+            Advanced SEO
+            <span className="text-caption text-muted-foreground group-open:hidden">Google Search Console, Bing</span>
+          </summary>
+          <div className="grid gap-5 border-t p-3 md:grid-cols-2">
+            <Field label="Google Search Console code" htmlFor="seo_googleVerification" hint="In Search Console, add the site with the “HTML tag” method and paste the tag or just its code here. Publish, then click Verify.">
+              <Input id="seo_googleVerification" name="seo_googleVerification" defaultValue={settings.seo.googleVerification} maxLength={400} autoComplete="off" />
+            </Field>
+            <Field label="Bing Webmaster code" htmlFor="seo_bingVerification" hint="Same idea for Bing: paste the msvalidate.01 tag or its code.">
+              <Input id="seo_bingVerification" name="seo_bingVerification" defaultValue={settings.seo.bingVerification} maxLength={400} autoComplete="off" />
+            </Field>
+          </div>
+        </details>
         <Field label="Footer text" htmlFor="footerText">
           <Input id="footerText" name="footerText" defaultValue={settings.footerText} maxLength={400} />
         </Field>
@@ -237,14 +259,14 @@ export function PageRowActions({ slug, siteId, pageId, title, first, last, isHom
   const values = { slug, siteId, pageId };
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
-      {!first && <ActionButton action={movePageAction} values={{ ...values, direction: "up" }} label="Move up" variant="ghost" showMessage={false} />}
-      {!last && <ActionButton action={movePageAction} values={{ ...values, direction: "down" }} label="Move down" variant="ghost" showMessage={false} />}
+      <ActionButton action={movePageAction} values={{ ...values, direction: "up" }} label={`Move ${title} up`} icon={<ArrowUp className="size-4" />} variant="ghost" showMessage={false} disabled={first} />
+      <ActionButton action={movePageAction} values={{ ...values, direction: "down" }} label={`Move ${title} down`} icon={<ArrowDown className="size-4" />} variant="ghost" showMessage={false} disabled={last} />
       {!isHome && (
         <ActionButton
           action={deletePageAction}
           values={values}
           label={`Delete ${title}`}
-          pendingText="Deleting…"
+          icon={<Trash2 className="size-4" />}
           variant="ghost"
           confirm={`Delete the page “${title}”? It disappears from the live site right away and can't be restored.`}
           showMessage={false}
@@ -266,16 +288,49 @@ export function PublishControls({ slug, siteId, status, editable }: { slug: stri
   );
 }
 
-export function PageDetailsForm({ slug, siteId, pageId, page, editable }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean }) {
+export type SeoPreviewContext = { siteName: string; titleSuffix: string; pageUrl: string; fallbackDescription: string };
+
+/** The title Google shows, built the same way as the live site (site-engine/seo.ts pageTitle). */
+function googleTitle(ctx: SeoPreviewContext, isHome: boolean, pageTitle: string, seoTitle: string) {
+  const own = seoTitle || (isHome ? ctx.siteName : pageTitle);
+  const suffix = ctx.titleSuffix || (isHome ? "" : ctx.siteName);
+  return suffix && !own.includes(suffix) ? `${own} | ${suffix}` : own;
+}
+
+function CharCount({ value, good, max }: { value: string; good: [number, number]; max: number }) {
+  const n = value.length;
+  const tone = n === 0 ? "text-muted-foreground" : n >= good[0] && n <= good[1] ? "text-success" : "text-warning";
+  return <span className={`text-caption tabular-nums ${tone}`} aria-live="polite">{n}/{max}</span>;
+}
+
+function GooglePreview({ title, url, description }: { title: string; url: string; description: string }) {
+  const shown = title.length > 60 ? `${title.slice(0, 57)}…` : title;
+  const desc = description.length > 160 ? `${description.slice(0, 157)}…` : description;
+  return (
+    <figure className="grid gap-1 rounded-md border bg-card p-3">
+      <figcaption className="text-caption font-medium text-muted-foreground">Google preview</figcaption>
+      <span className="truncate text-caption text-muted-foreground">{url.replace(/^https?:\/\//, "")}</span>
+      <span className="text-[1.0625rem] leading-snug text-[#1a0dab] dark:text-[#8ab4f8]">{shown || "Page title"}</span>
+      <span className="line-clamp-2 text-label text-muted-foreground">{desc || "Google will pick text from the page."}</span>
+    </figure>
+  );
+}
+
+export function PageDetailsForm({ slug, siteId, pageId, page, editable, seoContext }: { slug: string; siteId: string; pageId: string; page: { title: string; path: string; seo: PageSeo; noindex: boolean; show_in_nav: boolean }; editable: boolean; seoContext: SeoPreviewContext }) {
   const [state, action] = useActionState<ActionState, FormData>(savePageDetailsAction, {});
   const fe = state.fieldErrors ?? {};
   const isHome = page.path === "";
+  const [title, setTitle] = useState(page.title);
+  const [seoTitle, setSeoTitle] = useState(page.seo.title);
+  const [seoDescription, setSeoDescription] = useState(page.seo.description);
+  const hasAdvanced = Boolean(page.seo.ogTitle || page.seo.ogDescription || page.seo.canonical || page.seo.focusKeyword);
+  const advancedError = Boolean(fe.seo_canonical || fe.seo_ogTitle || fe.seo_ogDescription || fe.seo_focusKeyword);
   return (
     <form action={action} className="grid gap-5" noValidate>
       <Hidden values={{ slug, siteId, pageId }} />
-      <fieldset disabled={!editable} className="grid gap-5 md:grid-cols-2">
+      <fieldset disabled={!editable} className="grid gap-5">
         <Field label="Page title (menu name)" htmlFor="pd-title" error={fe.title}>
-          <Input id="pd-title" name="title" defaultValue={page.title} required maxLength={120} />
+          <Input id="pd-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
         </Field>
         <Field label="Address" htmlFor="pd-path" error={fe.path} hint={isHome ? "The home page always lives at the main address." : "Changing this changes the live link right away."}>
           <div className="flex items-center rounded-md border border-input bg-card shadow-xs focus-within:ring-[3px] focus-within:ring-ring/25">
@@ -283,14 +338,21 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable }: { slug
             <input id="pd-path" name="path" defaultValue={page.path} disabled={isHome} className="h-9 w-full bg-transparent px-1 text-body outline-none disabled:opacity-60" />
           </div>
         </Field>
-        <Field label="Title in Google" htmlFor="seo_title" hint="Leave empty to use the page title. Under 60 characters works best.">
-          <Input id="seo_title" name="seo_title" defaultValue={page.seo.title} maxLength={70} />
+        <Field label="Title in Google" htmlFor="seo_title" error={fe.seo_title} hint="Leave empty to use the page title. 30 to 60 characters works best.">
+          <div className="grid gap-1">
+            <Input id="seo_title" name="seo_title" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={70} />
+            <span className="justify-self-end"><CharCount value={googleTitle(seoContext, isHome, title, seoTitle)} good={[30, 60]} max={60} /></span>
+          </div>
         </Field>
+        <Field label="Description in Google" htmlFor="seo_description" error={fe.seo_description} hint="70 to 160 characters works best. Leave empty to use the site default.">
+          <div className="grid gap-1">
+            <Textarea id="seo_description" name="seo_description" value={seoDescription} onChange={(e) => setSeoDescription(e.target.value)} maxLength={300} rows={3} />
+            <span className="justify-self-end"><CharCount value={seoDescription} good={[70, 160]} max={160} /></span>
+          </div>
+        </Field>
+        <GooglePreview title={googleTitle(seoContext, isHome, title, seoTitle)} url={seoContext.pageUrl} description={seoDescription || seoContext.fallbackDescription} />
         <Field label="Sharing image" htmlFor="pd-og" hint="Optional. Uses the site's sharing image when empty.">
           <ImageFormField id="pd-og" name="seo_ogImage" defaultValue={page.seo.ogImage} slug={slug} disabled={!editable} />
-        </Field>
-        <Field label="Description in Google" htmlFor="seo_description" className="md:col-span-2" hint="About 150 characters. Leave empty to use the site default.">
-          <Textarea id="seo_description" name="seo_description" defaultValue={page.seo.description} maxLength={300} rows={2} />
         </Field>
         <label className="flex items-center gap-2 text-body">
           <input type="checkbox" name="show_in_nav" defaultChecked={page.show_in_nav} className="size-4" /> Show in the site menu
@@ -298,6 +360,27 @@ export function PageDetailsForm({ slug, siteId, pageId, page, editable }: { slug
         <label className="flex items-center gap-2 text-body">
           <input type="checkbox" name="noindex" defaultChecked={page.noindex} className="size-4" /> Hide from Google
         </label>
+
+        <details className="group rounded-md border" open={hasAdvanced || advancedError || undefined}>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-label font-medium [&::-webkit-details-marker]:hidden">
+            Advanced SEO
+            <span className="text-caption text-muted-foreground group-open:hidden">Keyword, social text, canonical</span>
+          </summary>
+          <div className="grid gap-5 border-t p-3">
+            <Field label="Focus keyword" htmlFor="seo_focusKeyword" error={fe.seo_focusKeyword} hint="The phrase people search for that this page should rank for, like “lawn aeration boise”. The SEO checklist checks it.">
+              <Input id="seo_focusKeyword" name="seo_focusKeyword" defaultValue={page.seo.focusKeyword} maxLength={60} />
+            </Field>
+            <Field label="Title when shared" htmlFor="seo_ogTitle" error={fe.seo_ogTitle} hint="Shown on Facebook, iMessage and other apps. Leave empty to use the Google title.">
+              <Input id="seo_ogTitle" name="seo_ogTitle" defaultValue={page.seo.ogTitle} maxLength={90} />
+            </Field>
+            <Field label="Description when shared" htmlFor="seo_ogDescription" error={fe.seo_ogDescription} hint="Leave empty to use the Google description.">
+              <Textarea id="seo_ogDescription" name="seo_ogDescription" defaultValue={page.seo.ogDescription} maxLength={200} rows={2} />
+            </Field>
+            <Field label="Canonical address" htmlFor="seo_canonical" error={fe.seo_canonical} hint="Only if this page copies another page and Google should credit that one. Leave empty in almost all cases.">
+              <Input id="seo_canonical" name="seo_canonical" type="url" defaultValue={page.seo.canonical} placeholder="https://" />
+            </Field>
+          </div>
+        </details>
       </fieldset>
       <FormMessage state={state} />
       {editable && <div><SubmitButton pendingText="Saving…">Save page details</SubmitButton></div>}
@@ -343,7 +426,7 @@ export function DomainActions({ slug, siteId, domainId, hostname, isPrimary }: {
     <div className="flex flex-wrap items-center justify-end gap-1">
       <ActionButton action={checkDomainAction} values={{ slug, siteId, domainId }} label="Check now" pendingText="Checking…" variant="ghost" showMessage={false} />
       {!isPrimary && <ActionButton action={setPrimaryDomainAction} values={{ slug, siteId, domainId }} label="Make main" variant="ghost" showMessage={false} />}
-      <ActionButton action={removeDomainAction} values={{ slug, siteId, domainId }} label={`Remove ${hostname}`} variant="ghost" confirm={`Disconnect ${hostname}? The site stops loading on it right away.`} showMessage={false} />
+      <ActionButton action={removeDomainAction} values={{ slug, siteId, domainId }} label={`Remove ${hostname}`} icon={<Trash2 className="size-4" />} variant="ghost" confirm={`Disconnect ${hostname}? The site stops loading on it right away.`} showMessage={false} />
     </div>
   );
 }

@@ -1,10 +1,20 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/**
+ * `stack`: on phones, each row becomes a small card instead of a wide row that scrolls
+ * sideways. The first cell spans the full width, the last cell (usually actions) sits on the right.
+ */
+const stackClasses =
+  "max-md:block max-md:[&_thead]:sr-only max-md:[&_tbody]:block " +
+  "max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-3 max-md:[&_tr]:gap-y-1.5 max-md:[&_tr]:py-3 " +
+  "max-md:[&_td]:block max-md:[&_td]:p-0 max-md:[&_td]:whitespace-normal " +
+  "max-md:[&_td:first-child]:basis-full max-md:[&_td:last-child:not(:first-child)]:ml-auto";
+
+function Table({ className, stack, ...props }: React.ComponentProps<"table"> & { stack?: boolean }) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
-      <table data-slot="table" className={cn("w-full caption-bottom text-body", className)} {...props} />
+      <table data-slot="table" className={cn("w-full caption-bottom text-body", stack && stackClasses, className)} {...props} />
     </div>
   );
 }

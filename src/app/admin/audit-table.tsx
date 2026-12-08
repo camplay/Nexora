@@ -15,7 +15,7 @@ function details(meta: Record<string, unknown>) {
 export function AuditTable({ rows, showTenant = true }: { rows: Rows; showTenant?: boolean }) {
   if (rows.length === 0) return <p className="text-body text-muted-foreground">No activity recorded yet.</p>;
   return (
-    <Table>
+    <Table stack>
       <TableHeader>
         <TableRow>
           <TableHead>When</TableHead>
