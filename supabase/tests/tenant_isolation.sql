@@ -139,12 +139,84 @@ select nx_test.expect_count($$select * from public.business_profiles where phone
 select nx_test.expect_error(format($$select public.remove_member(%L, %L)$$,
   (select a from t_ids), '00000000-0000-0000-0000-0000000000a1'), 'Last owner cannot be removed');
 
+-- Websites: owner A builds a site; B, staff and anonymous visitors are kept out -------
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.sites (tenant_id, name, slug) values ((select a from t_ids), 'Acme Lawn', 'acme-lawn-site');
+create temp table t_site as select id from public.sites where slug = 'acme-lawn-site';
+grant select on t_site, t_ids to authenticated, anon;
+insert into public.pages (tenant_id, site_id, path, title, sections)
+  values ((select a from t_ids), (select id from t_site), '', 'Home',
+          '[{"type":"hero","data":{"heading":"Published words"}}]');
+select nx_test.expect_count('select * from public.sites', 1, 'Owner A sees own site');
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a2');
+select nx_test.expect_error(format($$insert into public.sites (tenant_id, name, slug) values (%L, 'x', 'staff-site')$$,
+  (select a from t_ids)), 'Staff cannot create sites');
+select nx_test.expect_error(format($$select public.publish_site(%L)$$, (select id from t_site)), 'Staff cannot publish');
+
+select nx_test.as_user('00000000-0000-0000-0000-0000000000b1');
+select nx_test.expect_count('select * from public.sites', 0, 'B cannot read A sites');
+select nx_test.expect_count('select * from public.pages', 0, 'B cannot read A pages');
+select nx_test.expect_error(format($$insert into public.pages (tenant_id, site_id, path, title) values (%L, %L, 'evil', 'x')$$,
+  (select a from t_ids), (select id from t_site)), 'B cannot add a page to A site as A');
+select nx_test.expect_error(format($$insert into public.pages (tenant_id, site_id, path, title) values (%L, %L, 'evil', 'x')$$,
+  (select b from t_ids), (select id from t_site)), 'B cannot attach a B page to A site');
+select nx_test.expect_error(format($$insert into public.sites (tenant_id, name, slug) values (%L, 'x', 'b-into-a')$$,
+  (select a from t_ids)), 'B cannot create a site for A');
+update public.pages set title = 'pwned' where site_id = (select id from t_site);
+delete from public.pages where site_id = (select id from t_site);
+select nx_test.expect_error(format($$select public.publish_site(%L)$$, (select id from t_site)), 'B cannot publish A site');
+select nx_test.expect_error(format($$select public.unpublish_site(%L)$$, (select id from t_site)), 'B cannot unpublish A site');
+select nx_test.expect_error(format($$select public.admin_add_domain(%L, 'evil.example.com')$$, (select id from t_site)),
+  'B cannot add domains');
+select nx_test.expect_error(format($$insert into public.page_versions (tenant_id, page_id, content) select %L, id, '{}' from public.pages$$,
+  (select a from t_ids)), 'B cannot write versions');
+
+select nx_test.as_postgres();
+do $$ begin
+  if not exists (select 1 from public.pages where title = 'Home') then raise exception 'FAIL: B deleted or renamed A page'; end if;
+end $$;
+
+-- Not published yet: the public sees nothing
+set local role anon;
+select nx_test.expect_error('select * from public.sites', 'anon cannot read sites table');
+select nx_test.expect_error('select * from public.pages', 'anon cannot read pages table');
+do $$ begin
+  if public.site_public('acme-lawn-site') is not null then raise exception 'FAIL: unpublished site is public'; end if;
+end $$;
+reset role;
+
+-- Owner A publishes, then edits the draft: the public sees only the published words
+select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.publish_site((select id from t_site));
+update public.pages set sections = '[{"type":"hero","data":{"heading":"Draft words"}}]' where site_id = (select id from t_site);
+select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.admin_add_domain((select id from t_site), 'www.acme-lawn.test', true);
+
+set local role anon;
+do $$ declare site jsonb; pg jsonb; begin
+  site := public.site_public('acme-lawn-site');
+  if site is null then raise exception 'FAIL: published site not public'; end if;
+  if public.site_public('www.acme-lawn.test') ->> 'id' <> site ->> 'id' then raise exception 'FAIL: hostname lookup'; end if;
+  if site ->> 'primary_domain' <> 'www.acme-lawn.test' then raise exception 'FAIL: primary domain'; end if;
+  pg := public.site_public_page((site ->> 'id')::uuid, '');
+  if pg::text not like '%Published words%' or pg::text like '%Draft words%' then
+    raise exception 'FAIL: public page shows draft content: %', pg; end if;
+  if public.site_public_page((site ->> 'id')::uuid, 'missing') is not null then raise exception 'FAIL: missing page'; end if;
+end $$;
+reset role;
+
 -- Suspended tenant becomes read-only for its members ------------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
 select public.admin_set_tenant_status((select a from t_ids), 'suspended', 'test');
 select nx_test.as_user('00000000-0000-0000-0000-0000000000a1');
 update public.business_profiles set phone = 'while-suspended' where tenant_id = (select a from t_ids);
 select nx_test.expect_count('select * from public.tenants', 1, 'Suspended owner can still read');
+set local role anon;
+do $$ begin
+  if public.site_public('acme-lawn-site') is not null then raise exception 'FAIL: suspended business site still public'; end if;
+end $$;
+reset role;
 select nx_test.as_postgres();
 do $$ begin
   if exists (select 1 from public.business_profiles where phone = 'while-suspended') then
@@ -153,10 +225,12 @@ end $$;
 
 -- Platform admin: sees everything, impersonation is audited ---------------------------
 select nx_test.as_user('00000000-0000-0000-0000-00000000000a');
-select nx_test.expect_count('select * from public.tenants', 2, 'Admin sees all tenants');
+select nx_test.expect_count(format('select * from public.tenants where id in (%L, %L)', (select a from t_ids), (select b from t_ids)), 2,
+  'Admin sees both tenants');
 select public.start_impersonation((select b from t_ids), 'support request');
 select nx_test.as_postgres();
-select nx_test.expect_count($$select * from public.audit_log where action = 'impersonation.started'$$, 1, 'Impersonation is audited');
+select nx_test.expect_count(format($$select * from public.audit_log where action = 'impersonation.started' and tenant_id = %L$$, (select b from t_ids)), 1,
+  'Impersonation is audited');
 
 -- Anonymous visitors see nothing ------------------------------------------------
 set local role anon;

@@ -1,0 +1,277 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import type { ActionState } from "@/components/forms/form-bits";
+import { ForbiddenError, requireTenantRole, type TenantContext } from "@/server/auth/tenant";
+import { errorMessage, fieldErrors } from "@/server/actions";
+import { recordAuditEvent } from "@/server/services/tenants";
+import * as sites from "@/server/services/sites";
+import { slugSchema } from "@/lib/validation";
+import { parseSections, type StoredSection } from "@/site-engine/registry";
+import { pagePathSchema, pageSeoSchema, siteSettingsSchema } from "@/site-engine/settings";
+import { themeSchema } from "@/site-engine/theme";
+
+// The tenant always comes from the URL slug, checked against the caller's membership. A
+// site or page id from the form is only used together with that tenant, and RLS checks it again.
+
+const str = (form: FormData, key: string) => String(form.get(key) ?? "");
+const bool = (form: FormData, key: string) => form.get(key) === "on" || form.get(key) === "true";
+
+async function siteContext(form: FormData) {
+  const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+  const siteId = z.uuid().safeParse(form.get("siteId"));
+  const site = siteId.success ? await sites.getSite(ctx.tenant.id, siteId.data) : null;
+  if (!site) throw new ForbiddenError("That website wasn't found.");
+  return { ctx, site };
+}
+
+async function auditIfImpersonating(ctx: TenantContext, action: string, targetType: string, targetId: string) {
+  if (!ctx.impersonationId) return;
+  await recordAuditEvent({ tenantId: ctx.tenant.id, action, targetType, targetId, impersonationId: ctx.impersonationId });
+}
+
+const base = (ctx: TenantContext) => `/app/${ctx.tenant.slug}/websites`;
+
+export async function createSiteAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string;
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+    const parsed = z
+      .object({ name: z.string().trim().min(1, "Enter a name.").max(120), siteSlug: slugSchema, palette: z.string().max(40) })
+      .safeParse({ name: form.get("name"), siteSlug: form.get("siteSlug"), palette: form.get("palette") });
+    if (!parsed.success) return fieldErrors(parsed.error);
+    const siteId = await sites.createSite(ctx.tenant.id, { name: parsed.data.name, slug: parsed.data.siteSlug, palette: parsed.data.palette });
+    await auditIfImpersonating(ctx, "site.created", "site", siteId);
+    target = `${base(ctx)}/${siteId}`;
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  redirect(target);
+}
+
+export async function saveDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const parsed = themeSchema.safeParse({
+      colors: Object.fromEntries(["primary", "accent", "background", "surface", "text", "dark"].map((k) => [k, str(form, `color_${k}`)])),
+      fonts: { heading: str(form, "font_heading"), body: str(form, "font_body") },
+      radius: str(form, "radius"),
+      buttonStyle: str(form, "buttonStyle"),
+      logoUrl: str(form, "logoUrl"),
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { error: `${issue.path.join(" ")}: ${issue.message}` };
+    }
+    await sites.updateSiteDesign(site.id, parsed.data);
+    await auditIfImpersonating(ctx, "site.design_updated", "site", site.id);
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: "Design saved. Publish to make it live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function saveSiteSettingsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const name = z.string().trim().min(1, "Enter a name.").max(120).safeParse(form.get("name"));
+    if (!name.success) return fieldErrors(name.error);
+    const parsed = siteSettingsSchema.safeParse({
+      headerCta: { label: str(form, "cta_label"), href: str(form, "cta_href") },
+      showPhoneInHeader: bool(form, "showPhoneInHeader"),
+      footerText: str(form, "footerText"),
+      seo: { titleSuffix: str(form, "seo_titleSuffix"), description: str(form, "seo_description"), ogImage: str(form, "seo_ogImage") },
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { error: `${issue.path.join(" ")}: ${issue.message}` };
+    }
+    await sites.updateSiteSettings(site.id, name.data, parsed.data);
+    await auditIfImpersonating(ctx, "site.settings_updated", "site", site.id);
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: "Settings saved. Publish to make them live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function createPageAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string;
+  try {
+    const { ctx, site } = await siteContext(form);
+    const parsed = z
+      .object({ title: z.string().trim().min(1, "Enter a page title.").max(120), path: pagePathSchema.refine((p) => p !== "", "Enter an address for the page.") })
+      .safeParse({ title: form.get("title"), path: form.get("path") });
+    if (!parsed.success) return fieldErrors(parsed.error);
+    const pageId = await sites.createPage(ctx.tenant.id, site.id, parsed.data);
+    await auditIfImpersonating(ctx, "page.created", "page", pageId);
+    target = `${base(ctx)}/${site.id}/pages/${pageId}`;
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  redirect(target);
+}
+
+export async function movePageAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    await sites.movePage(site.id, z.uuid().parse(form.get("pageId")), form.get("direction") === "up" ? "up" : "down");
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function deletePageAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const pageId = z.uuid().parse(form.get("pageId"));
+    await sites.deletePage(site.id, pageId);
+    await recordAuditEvent({ tenantId: ctx.tenant.id, action: "page.deleted", targetType: "page", targetId: pageId, impersonationId: ctx.impersonationId });
+    // A deleted page disappears from the live site at once, so refresh the cache too.
+    await sites.revalidateSite(site);
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: "Page deleted." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function savePageDetailsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const pageId = z.uuid().parse(form.get("pageId"));
+    const page = await sites.getPage(site.id, pageId);
+    if (!page) return { error: "That page wasn't found." };
+    const parsed = z
+      .object({
+        title: z.string().trim().min(1, "Enter a page title.").max(120),
+        path: pagePathSchema,
+        seo: pageSeoSchema,
+      })
+      .safeParse({
+        title: form.get("title"),
+        path: page.path === "" ? "" : form.get("path"),
+        seo: { title: str(form, "seo_title"), description: str(form, "seo_description"), ogImage: str(form, "seo_ogImage") },
+      });
+    if (!parsed.success) return fieldErrors(parsed.error);
+    if (page.path !== "" && parsed.data.path === "") return { error: "Only the home page can use the main address.", fieldErrors: { path: "Enter an address." } };
+    await sites.updatePageDetails(site.id, pageId, { ...parsed.data, noindex: bool(form, "noindex"), show_in_nav: bool(form, "show_in_nav") });
+    await auditIfImpersonating(ctx, "page.updated", "page", pageId);
+    // Address and menu changes apply to the live site immediately.
+    if (page.path !== parsed.data.path || page.show_in_nav !== bool(form, "show_in_nav")) await sites.revalidateSite(site);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: "Page details saved." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function savePageSectionsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const pageId = z.uuid().parse(form.get("pageId"));
+    let raw: unknown;
+    try {
+      raw = JSON.parse(str(form, "sections"));
+    } catch {
+      return { error: "The page content couldn't be read. Reload and try again." };
+    }
+    const parsed = parseSections(raw);
+    if (!parsed.ok) return { error: parsed.index >= 0 ? `Block ${parsed.index + 1}: ${parsed.error}` : parsed.error };
+    await sites.savePageSections(site.id, pageId, parsed.sections as StoredSection[]);
+    await auditIfImpersonating(ctx, "page.content_updated", "page", pageId);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: "Draft saved. Publish to make it live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function publishSiteAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    const changed = await sites.publishSite(site);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: changed ? `Published. ${changed} page${changed === 1 ? "" : "s"} updated.` : "Published. Design and settings are live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function unpublishSiteAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    await sites.unpublishSite(site);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: "The site is offline. Publish again to bring it back." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function restoreVersionAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    await sites.restoreVersion(z.uuid().parse(form.get("versionId")));
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: "Restored into the draft. Publish to make it live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+// ---------------------------------------------------------------- domains (Nexora admins)
+
+async function adminSiteContext(form: FormData) {
+  const r = await siteContext(form);
+  if (!r.ctx.profile.is_platform_admin) throw new ForbiddenError("Only Nexora staff can connect domains for now.");
+  return r;
+}
+
+const hostnameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((v) => v.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/\.$/, ""))
+  .refine((v) => /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(v), "Enter a domain like www.acmelawn.com.")
+  .refine((v) => !v.endsWith(".vercel.app"), "That domain belongs to Vercel.");
+
+export async function addDomainAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await adminSiteContext(form);
+    const hostname = hostnameSchema.safeParse(form.get("hostname"));
+    if (!hostname.success) return fieldErrors(hostname.error);
+    await sites.addDomain(site, hostname.data, bool(form, "primary"));
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: `${hostname.data} added. Point its DNS at Vercel and add it to the Vercel project to finish.` };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function removeDomainAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await adminSiteContext(form);
+    await sites.removeDomain(site, z.uuid().parse(form.get("domainId")));
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: "Domain removed." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+export async function setPrimaryDomainAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await adminSiteContext(form);
+    await sites.setPrimaryDomain(site, z.uuid().parse(form.get("domainId")));
+    revalidatePath(`${base(ctx)}/${site.id}`);
+    return { ok: true, message: "Primary domain updated." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}

@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageContainer, PageHeader } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getTenantContext } from "@/server/auth/tenant";
+import { roleAtLeast } from "@/server/auth/roles";
+import { getPage, getSite, listVersions } from "@/server/services/sites";
+import { parsePageSeo } from "@/site-engine/settings";
+import { PageDetailsForm, RestoreVersionButton } from "../../../forms";
+import { SectionEditor } from "../../../section-editor";
+import { previewUrl } from "../../../urls";
+
+export const metadata: Metadata = { title: "Edit page" };
+
+const UUID = /^[0-9a-f-]{36}$/;
+
+export default async function EditPage({ params }: PageProps<"/app/[tenant]/websites/[siteId]/pages/[pageId]">) {
+  const { tenant: slug, siteId, pageId } = await params;
+  const ctx = await getTenantContext(slug);
+  const site = UUID.test(siteId) ? await getSite(ctx.tenant.id, siteId) : null;
+  const page = site && UUID.test(pageId) ? await getPage(site.id, pageId) : null;
+  if (!site || !page) notFound();
+  const versions = await listVersions(page.id);
+  const editable = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
+  const fmt = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.tenant.timezone });
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title={page.title}
+        description={`${site.name} · /${page.path}`}
+        actions={
+          <>
+            <Button asChild variant="outline"><Link href={`/app/${slug}/websites/${site.id}`}>Back to website</Link></Button>
+            <Button asChild variant="outline"><a href={previewUrl(site.id, page.path)} target="_blank" rel="noreferrer">Preview draft</a></Button>
+          </>
+        }
+      />
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid min-w-0 content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Blocks</CardTitle>
+              <CardDescription>Save your draft, preview it, then publish from the website screen.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <SectionEditor slug={slug} siteId={site.id} pageId={page.id} initial={page.sections} editable={editable} />
+            </CardContent>
+          </Card>
+        </div>
+        <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader><CardTitle>Page details</CardTitle></CardHeader>
+            <CardContent>
+              <PageDetailsForm
+                slug={slug} siteId={site.id} pageId={page.id} editable={editable}
+                page={{ title: page.title, path: page.path, seo: parsePageSeo(page.seo), noindex: page.noindex, show_in_nav: page.show_in_nav }}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Published versions</CardTitle>
+              <CardDescription>Each publish keeps a copy. Restore one to bring it back into the draft.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {versions.length === 0 ? (
+                <p className="text-label text-muted-foreground">Not published yet.</p>
+              ) : (
+                <ul className="grid gap-3">
+                  {versions.map((v, i) => (
+                    <li key={v.id} className="grid gap-1 border-b pb-3 last:border-0">
+                      <span className="text-label font-medium">{fmt.format(new Date(v.created_at))}{i === 0 && page.published_version_id === v.id && " · live"}</span>
+                      <span className="text-caption text-muted-foreground">{v.profiles?.full_name || v.profiles?.email || "Nexora"}</span>
+                      {editable && <RestoreVersionButton slug={slug} siteId={site.id} versionId={v.id} />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </PageContainer>
+  );
+}

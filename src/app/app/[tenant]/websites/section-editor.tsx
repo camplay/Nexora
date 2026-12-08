@@ -1,0 +1,239 @@
+"use client";
+
+import { useActionState, useEffect, useId, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
+import type { FieldDef } from "@/site-engine/fields";
+import { SECTIONS, SECTION_TYPES, newSection, parseSection, type SectionType, type StoredSection } from "@/site-engine/registry";
+import { savePageSectionsAction } from "./actions";
+import { selectClass } from "./forms";
+
+type Data = Record<string, unknown>;
+
+function move<T>(list: T[], i: number, j: number) {
+  if (j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+/** Editor for the ordered list of blocks on one page. Saves a draft; publishing is separate. */
+export function SectionEditor({ slug, siteId, pageId, initial, editable }: { slug: string; siteId: string; pageId: string; initial: StoredSection[]; editable: boolean }) {
+  const [sections, setSections] = useState<StoredSection[]>(initial);
+  const [open, setOpen] = useState<string | null>(initial[0]?.id ?? null);
+  const [dirty, setDirty] = useState(false);
+  const [addType, setAddType] = useState<SectionType>("services");
+  const [state, action] = useActionState<ActionState, FormData>(async (prev, form) => {
+    const r = await savePageSectionsAction(prev, form);
+    if (r.ok) setDirty(false);
+    return r;
+  }, {});
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const update = (next: StoredSection[]) => {
+    setSections(next);
+    setDirty(true);
+  };
+  const patch = (id: string, fn: (s: StoredSection) => StoredSection) => update(sections.map((s) => (s.id === id ? fn(s) : s)));
+
+  return (
+    <div className="grid gap-4">
+      {sections.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-body text-muted-foreground">This page has no blocks yet. Add one below.</p>}
+      <ol className="grid gap-3">
+        {sections.map((s, i) => {
+          const def = SECTIONS[s.type as SectionType];
+          const check = parseSection(s);
+          const isOpen = open === s.id;
+          return (
+            <li key={s.id} className="rounded-lg border bg-card shadow-xs">
+              <div className="flex flex-wrap items-center gap-2 p-3">
+                <button
+                  type="button"
+                  onClick={() => setOpen(isOpen ? null : s.id)}
+                  aria-expanded={isOpen}
+                  className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded px-1 text-left focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <ChevronDown className={`size-4 shrink-0 transition ${isOpen ? "" : "-rotate-90"}`} aria-hidden />
+                  <span className="font-medium">{i + 1}. {def?.label ?? s.type}</span>
+                  <span className="truncate text-label text-muted-foreground">{String(s.data.heading ?? "")}</span>
+                  {s.hidden && <span className="rounded bg-muted px-1.5 text-caption text-muted-foreground">Hidden</span>}
+                  {!check.ok && <span className="rounded bg-destructive-subtle px-1.5 text-caption text-destructive">Needs fixing</span>}
+                </button>
+                {editable && (
+                  <div className="flex items-center gap-1">
+                    <Button type="button" size="icon" variant="ghost" aria-label={`Move ${def?.label} up`} disabled={i === 0} onClick={() => update(move(sections, i, i - 1))}><ArrowUp className="size-4" /></Button>
+                    <Button type="button" size="icon" variant="ghost" aria-label={`Move ${def?.label} down`} disabled={i === sections.length - 1} onClick={() => update(move(sections, i, i + 1))}><ArrowDown className="size-4" /></Button>
+                    <Button type="button" size="icon" variant="ghost" aria-label={s.hidden ? `Show ${def?.label}` : `Hide ${def?.label}`} onClick={() => patch(s.id, (x) => ({ ...x, hidden: !x.hidden }))}>
+                      {s.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </Button>
+                    <Button
+                      type="button" size="icon" variant="ghost" aria-label={`Delete ${def?.label}`}
+                      onClick={() => { if (window.confirm(`Delete the ${def?.label ?? ""} block? You can undo by leaving without saving.`)) update(sections.filter((x) => x.id !== s.id)); }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+              {isOpen && def && (
+                <fieldset disabled={!editable} className="grid gap-4 border-t p-4">
+                  <p className="text-label text-muted-foreground">{def.description}</p>
+                  {!check.ok && <p role="alert" className="text-label text-destructive">{check.error}</p>}
+                  {Object.keys(def.variants).length > 1 && (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={`${s.id}-variant`}>Layout</Label>
+                      <select id={`${s.id}-variant`} className={selectClass} value={String(s.data.variant ?? "")} onChange={(e) => patch(s.id, (x) => ({ ...x, data: { ...x.data, variant: e.target.value } }))}>
+                        {Object.entries(def.variants).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <Fields fields={def.fields} data={s.data} onChange={(data) => patch(s.id, (x) => ({ ...x, data }))} idPrefix={s.id} />
+                </fieldset>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {editable && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed p-3">
+          <div className="grid min-w-56 flex-1 gap-1.5">
+            <Label htmlFor="add-block">Add a block</Label>
+            <select id="add-block" className={selectClass} value={addType} onChange={(e) => setAddType(e.target.value as SectionType)}>
+              {SECTION_TYPES.map((t) => <option key={t} value={t}>{SECTIONS[t].label} – {SECTIONS[t].description}</option>)}
+            </select>
+          </div>
+          <Button type="button" variant="outline" onClick={() => { const s = newSection(addType); update([...sections, s]); setOpen(s.id); }}>
+            <Plus className="size-4" /> Add block
+          </Button>
+        </div>
+      )}
+
+      {editable && (
+        <form action={action} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t bg-background/95 py-3 backdrop-blur">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="siteId" value={siteId} />
+          <input type="hidden" name="pageId" value={pageId} />
+          <input type="hidden" name="sections" value={JSON.stringify(sections)} />
+          <SubmitButton pendingText="Saving…" disabled={!dirty}>Save draft</SubmitButton>
+          {dirty ? <span className="text-label text-warning">Unsaved changes</span> : <FormMessage state={state} />}
+          {dirty && state.error && <FormMessage state={state} />}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Fields({ fields, data, onChange, idPrefix }: { fields: FieldDef[]; data: Data; onChange: (d: Data) => void; idPrefix: string }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {fields.map((f) => (
+        <FieldInput key={f.name} field={f} value={data[f.name]} onChange={(v) => onChange({ ...data, [f.name]: v })} id={`${idPrefix}-${f.name}`} />
+      ))}
+    </div>
+  );
+}
+
+function FieldInput({ field, value, onChange, id }: { field: FieldDef; value: unknown; onChange: (v: unknown) => void; id: string }) {
+  const hint = field.help && <p className="text-caption text-muted-foreground">{field.help}</p>;
+  switch (field.kind) {
+    case "text":
+      return (
+        <div className="grid gap-1.5">
+          <Label htmlFor={id}>{field.label}</Label>
+          <Input id={id} value={String(value ?? "")} maxLength={field.max} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />
+          {hint}
+        </div>
+      );
+    case "textarea":
+      return (
+        <div className="grid gap-1.5 md:col-span-2">
+          <Label htmlFor={id}>{field.label}</Label>
+          <Textarea id={id} value={String(value ?? "")} maxLength={field.max} rows={field.rows ?? 3} onChange={(e) => onChange(e.target.value)} />
+          {hint}
+        </div>
+      );
+    case "image":
+      return (
+        <div className="grid gap-1.5">
+          <Label htmlFor={id}>{field.label}</Label>
+          <Input id={id} type="url" value={String(value ?? "")} placeholder="https://" onChange={(e) => onChange(e.target.value)} />
+          <p className="text-caption text-muted-foreground">{field.help ?? "A full https:// image link. Uploads arrive with the image library."}</p>
+        </div>
+      );
+    case "link": {
+      const v = (value ?? { label: "", href: "" }) as { label: string; href: string };
+      return (
+        <fieldset className="grid gap-2 rounded-md border p-3">
+          <legend className="px-1 text-label font-medium">{field.label}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-1"><Label htmlFor={`${id}-label`} className="text-caption">Text</Label><Input id={`${id}-label`} value={v.label} maxLength={60} onChange={(e) => onChange({ ...v, label: e.target.value })} /></div>
+            <div className="grid gap-1"><Label htmlFor={`${id}-href`} className="text-caption">Goes to</Label><Input id={`${id}-href`} value={v.href} placeholder="/contact or tel:" onChange={(e) => onChange({ ...v, href: e.target.value })} /></div>
+          </div>
+          {hint}
+        </fieldset>
+      );
+    }
+    case "select":
+      return (
+        <div className="grid gap-1.5">
+          <Label htmlFor={id}>{field.label}</Label>
+          <select id={id} className={selectClass} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+            {field.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {hint}
+        </div>
+      );
+    case "toggle":
+      return (
+        <div className="grid gap-1">
+          <label className="flex items-center gap-2 text-body"><input id={id} type="checkbox" className="size-4" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />{field.label}</label>
+          {hint}
+        </div>
+      );
+    case "list":
+      return <ListInput field={field} value={Array.isArray(value) ? (value as Data[]) : []} onChange={onChange} id={id} />;
+  }
+}
+
+function emptyItem(fields: FieldDef[]): Data {
+  return Object.fromEntries(fields.map((f) => [f.name, f.kind === "link" ? { label: "", href: "" } : f.kind === "toggle" ? false : f.kind === "list" ? [] : ""]));
+}
+
+function ListInput({ field, value, onChange, id }: { field: Extract<FieldDef, { kind: "list" }>; value: Data[]; onChange: (v: unknown) => void; id: string }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="grid gap-3 md:col-span-2">
+      <div className="flex items-center justify-between">
+        <h4 id={headingId} className="text-label font-medium">{field.label} <span className="text-muted-foreground">({value.length}/{field.max})</span></h4>
+      </div>
+      {field.help && <p className="text-caption text-muted-foreground">{field.help}</p>}
+      {value.map((item, i) => (
+        <div key={i} className="grid gap-3 rounded-md border bg-muted/30 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label font-medium">{field.itemLabel} {i + 1}</span>
+            <div className="flex gap-1">
+              <Button type="button" size="icon" variant="ghost" aria-label={`Move ${field.itemLabel} ${i + 1} up`} disabled={i === 0} onClick={() => onChange(move(value, i, i - 1))}><ArrowUp className="size-4" /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label={`Move ${field.itemLabel} ${i + 1} down`} disabled={i === value.length - 1} onClick={() => onChange(move(value, i, i + 1))}><ArrowDown className="size-4" /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${field.itemLabel} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
+            </div>
+          </div>
+          <Fields fields={field.fields} data={item} onChange={(d) => onChange(value.map((x, j) => (j === i ? d : x)))} idPrefix={`${id}-${i}`} />
+        </div>
+      ))}
+      {value.length < field.max && (
+        <div><Button type="button" variant="outline" size="sm" onClick={() => onChange([...value, emptyItem(field.fields)])}><Plus className="size-4" /> Add {field.itemLabel.toLowerCase()}</Button></div>
+      )}
+    </section>
+  );
+}
