@@ -20,6 +20,7 @@ export function LiveFrame({ site, page, sections: initial }: { site: RenderSite;
   const [theme, setTheme] = useState(site.theme);
   const [settings, setSettings] = useState(site.settings);
   const [selected, setSelected] = useState<string | null>(null);
+  const [scrollTo, setScrollTo] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
 
   const post = useCallback((msg: FromFrame) => {
     if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
@@ -37,7 +38,7 @@ export function LiveFrame({ site, page, sections: initial }: { site: RenderSite;
         if (msg.settings !== undefined) setSettings(parseSettings(msg.settings));
       } else if (msg.type === "focus") {
         setSelected(msg.id);
-        if (msg.id) document.querySelector(`[data-section-id="${CSS.escape(msg.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (msg.id) setScrollTo((s) => ({ id: msg.id, n: s.n + 1 }));
       }
     };
     window.addEventListener("message", onMessage);
@@ -54,6 +55,11 @@ export function LiveFrame({ site, page, sections: initial }: { site: RenderSite;
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);
+
+  // Scroll after rendering, so a section that was just added is already on the page.
+  useEffect(() => {
+    if (scrollTo.id) document.querySelector(`[data-section-id="${CSS.escape(scrollTo.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [scrollTo]);
 
   const renderSite = useMemo(() => ({ ...site, theme, settings }), [site, theme, settings]);
   const renderPage = useMemo(() => contentToPage(page.path, { title: page.title, seo: page.seo, noindex: page.noindex, sections }), [page, sections]);

@@ -61,7 +61,50 @@ export const PALETTES: { key: string; label: string; colors: SiteTheme["colors"]
   { key: "harbor", label: "Harbor (cleaning, pools, plumbing)", colors: { primary: "#1d5fa8", accent: "#14b8a6", background: "#ffffff", surface: "#f3f6fa", text: "#0f1a2a", dark: "#0b1730" } },
   { key: "ember", label: "Ember (roofing, HVAC, electrical)", colors: { primary: "#c2410c", accent: "#1e293b", background: "#ffffff", surface: "#faf6f3", text: "#1c1410", dark: "#1c1917" } },
   { key: "slate", label: "Slate (detailing, contractors)", colors: { primary: "#111827", accent: "#00d4b4", background: "#ffffff", surface: "#f4f5f7", text: "#111827", dark: "#0b1220" } },
+  { key: "sunrise", label: "Sunrise (cleaning, home care)", colors: { primary: "#b45309", accent: "#0e7490", background: "#ffffff", surface: "#fffaf0", text: "#1f1a14", dark: "#292017" } },
+  { key: "orchid", label: "Orchid (salons, wellness)", colors: { primary: "#7e3a8c", accent: "#d97706", background: "#ffffff", surface: "#faf5fb", text: "#1e1422", dark: "#241629" } },
+  { key: "canyon", label: "Canyon (masonry, fencing, outdoor)", colors: { primary: "#9a3412", accent: "#4d7c0f", background: "#fffdf9", surface: "#f6efe6", text: "#231a12", dark: "#2b2118" } },
+  { key: "glacier", label: "Glacier (pest control, windows, junk removal)", colors: { primary: "#0f766e", accent: "#2563eb", background: "#ffffff", surface: "#f0f7f7", text: "#0f1d1c", dark: "#0c1f1e" } },
 ];
+
+/** Heading and body fonts that look good together. Owners can still mix their own. */
+export const FONT_PAIRS: { key: string; label: string; heading: FontKey; body: FontKey }[] = [
+  { key: "modern", label: "Modern", heading: "manrope", body: "inter" },
+  { key: "friendly", label: "Friendly", heading: "poppins", body: "inter" },
+  { key: "bold", label: "Bold", heading: "montserrat", body: "inter" },
+  { key: "strong", label: "Strong", heading: "oswald", body: "inter" },
+  { key: "classic", label: "Classic", heading: "playfair", body: "lora" },
+  { key: "trusted", label: "Trusted", heading: "merriweather", body: "inter" },
+  { key: "warm", label: "Warm", heading: "lora", body: "manrope" },
+  { key: "simple", label: "Simple", heading: "inter", body: "inter" },
+];
+
+function luminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio between two hex colors (1 to 21). 4.5 or more is readable body text. */
+export function contrastRatio(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/** Plain-English warnings for color pairs visitors would struggle to read. */
+export function readabilityWarnings(colors: SiteTheme["colors"]): string[] {
+  const valid = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
+  if (!Object.values(colors).every(valid)) return [];
+  const out: string[] = [];
+  if (contrastRatio(colors.text, colors.background) < 4.5) out.push("Text is hard to read on the page background. Make one darker or lighter.");
+  if (contrastRatio(colors.text, colors.surface) < 4.5) out.push("Text is hard to read on the soft background sections.");
+  if (contrastRatio(colors.primary, colors.background) < 3) out.push("The main color is too pale to see on the page background, so links and outline buttons will be hard to spot.");
+  if (contrastRatio(colors.primary, contrastText(colors.primary)) < 4.5) out.push("Button text is hard to read on the main color.");
+  return out;
+}
 
 /** Readable text color (black or white) for a given background hex. */
 export function contrastText(bg: string) {

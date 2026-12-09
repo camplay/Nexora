@@ -30,16 +30,18 @@ export function PageSwitcher({ base, current, pages }: { base: string; current: 
 /**
  * The editor's left panel. All tabs stay mounted, so switching tabs never loses typing.
  */
-export function EditorTabs({ sections, page, history }: { sections: React.ReactNode; page: React.ReactNode; history: React.ReactNode }) {
+export function EditorTabs({ sections, design, page, history, initial = "sections" }: { sections: React.ReactNode; design?: React.ReactNode; page: React.ReactNode; history: React.ReactNode; initial?: string }) {
   const tab = "data-[state=inactive]:hidden";
   return (
-    <Tabs defaultValue="sections" className="gap-4">
+    <Tabs defaultValue={initial === "design" && !design ? "sections" : initial} className="gap-4">
       <TabsList className="w-full">
         <TabsTrigger value="sections">Sections</TabsTrigger>
+        {design && <TabsTrigger value="design">Design</TabsTrigger>}
         <TabsTrigger value="page">Page &amp; Google</TabsTrigger>
         <TabsTrigger value="history">History</TabsTrigger>
       </TabsList>
       <TabsContent value="sections" forceMount className={tab}>{sections}</TabsContent>
+      {design && <TabsContent value="design" forceMount className={tab}>{design}</TabsContent>}
       <TabsContent value="page" forceMount className={`grid content-start gap-6 ${tab}`}>{page}</TabsContent>
       <TabsContent value="history" forceMount className={`grid content-start gap-6 ${tab}`}>{history}</TabsContent>
     </Tabs>

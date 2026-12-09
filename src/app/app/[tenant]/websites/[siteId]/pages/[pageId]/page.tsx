@@ -19,6 +19,8 @@ import { PageDetailsForm, RestoreVersionButton } from "../../../forms";
 import { SectionEditor } from "../../../section-editor";
 import { liveUrl, previewUrl, SITE_STATUS } from "../../../urls";
 import { EditorTabs, PageSwitcher } from "../../../editor-chrome";
+import { DesignPanel } from "../../../design-panel";
+import { parseTheme } from "@/site-engine/theme";
 import { LiveEditorProvider, LivePreviewPane, PublishButton, SaveIndicator } from "../../../live-preview";
 
 export const metadata: Metadata = { title: "Edit page" };
@@ -28,8 +30,9 @@ export const maxDuration = 60;
 
 const UUID = /^[0-9a-f-]{36}$/;
 
-export default async function EditPage({ params }: PageProps<"/app/[tenant]/websites/[siteId]/pages/[pageId]">) {
+export default async function EditPage({ params, searchParams }: PageProps<"/app/[tenant]/websites/[siteId]/pages/[pageId]">) {
   const { tenant: slug, siteId, pageId } = await params;
+  const { tab } = await searchParams;
   const ctx = await getTenantContext(slug);
   const site = UUID.test(siteId) ? await getSite(ctx.tenant.id, siteId) : null;
   const page = site && UUID.test(pageId) ? await getPage(site.id, pageId) : null;
@@ -84,9 +87,11 @@ export default async function EditPage({ params }: PageProps<"/app/[tenant]/webs
           </div>
         </div>
         <div className="grid lg:grid-cols-[minmax(24rem,30rem)_minmax(0,1fr)]">
-          <div className="min-w-0 px-4 py-4 md:px-5">
+          <div className="min-w-0 px-4 py-4 md:px-5 lg:pb-[50vh]">
             {editable && <div className="mb-3 md:hidden"><SaveIndicator /></div>}
             <EditorTabs
+              initial={typeof tab === "string" ? tab : undefined}
+              design={structure ? <DesignPanel slug={slug} siteId={site.id} theme={parseTheme(site.theme)} editable={structure} /> : undefined}
               sections={
                 <div className="grid gap-3">
                   <p className="text-label text-muted-foreground">

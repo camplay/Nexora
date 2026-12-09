@@ -1,23 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Copy, Eye, EyeOff, GripVertical, Plus, Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FieldDef } from "@/site-engine/fields";
-import { SECTIONS, SECTION_TYPES, newSection, parseSection, type SectionType, type StoredSection } from "@/site-engine/registry";
+import { SECTIONS, newSection, newSectionId, parseSection, type SectionType, type StoredSection } from "@/site-engine/registry";
+import { SAMPLE } from "@/site-engine/samples";
+import { AddSectionButton, BlockPicker, InsertHere } from "./block-picker";
 import { savePageSectionsAction } from "./actions";
 import { selectClass } from "./forms";
 import { ImagePicker, MediaProvider } from "./image-picker";
-import { useLiveEditor, type SaveStatus } from "./live-preview";
+import { useAutosave, useLiveEditor, type SaveStatus } from "./live-preview";
 import { AiEditorProvider, AiRewriteButton, AiSectionProvider, DescribePhotosButton } from "./ai-tools";
 
 type Data = Record<string, unknown>;
 
-const SIGNED_OUT = "You've been signed out. Copy any new text, then reload to sign in.";
+function moveTo<T>(list: T[], from: number, to: number) {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
 
 function move<T>(list: T[], i: number, j: number) {
   if (j < 0 || j >= list.length) return list;
@@ -31,72 +39,20 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
   const live = useLiveEditor();
   const [sections, setSections] = useState<StoredSection[]>(initial);
   const [open, setOpenState] = useState<string | null>(initial[0]?.id ?? null);
-  const [addType, setAddType] = useState<SectionType>("services");
-  const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
+  const [picker, setPicker] = useState<{ open: boolean; at: number }>({ open: false, at: 0 });
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  // The newest edit, and which edit is on the server, so slow saves never overwrite newer ones.
-  const latest = useRef({ sections: initial, version: 0 });
-  const savedVersion = useRef(0);
-  const inFlight = useRef<Promise<boolean> | null>(null);
-
-  const report = useCallback((s: SaveStatus) => {
-    setStatus(s);
-    live?.setSave(s);
-  }, [live]);
-
-  const saveNow = useCallback(async (): Promise<boolean> => {
-    if (inFlight.current) await inFlight.current;
-    const { sections: snapshot, version } = latest.current;
-    if (version === savedVersion.current) return true;
-    report({ state: "saving" });
+  const saveSections = useCallback((list: StoredSection[]) => {
     const form = new FormData();
     form.set("slug", slug);
     form.set("siteId", siteId);
     form.set("pageId", pageId);
-    form.set("sections", JSON.stringify(snapshot));
-    const run = (async () => {
-      try {
-        const r = await savePageSectionsAction({}, form);
-        if (r.error) {
-          report({ state: "error", message: r.error.includes("NEXT_REDIRECT") ? SIGNED_OUT : r.error });
-          return false;
-        }
-        savedVersion.current = version;
-        report(latest.current.version === version ? { state: "saved" } : { state: "dirty" });
-        return true;
-      } catch (e) {
-        // The action redirects to sign-in when the session has ended.
-        const signedOut = String((e as { digest?: unknown })?.digest ?? "").startsWith("NEXT_REDIRECT");
-        report({ state: "error", message: signedOut ? SIGNED_OUT : "Couldn't save. Check your connection." });
-        return false;
-      }
-    })();
-    inFlight.current = run;
-    const ok = await run;
-    inFlight.current = null;
-    return ok;
-  }, [slug, siteId, pageId, report]);
-
-  // Save a moment after the owner stops typing.
-  useEffect(() => {
-    if (!editable || status.state !== "dirty") return;
-    const t = window.setTimeout(() => void saveNow(), 1200);
-    return () => window.clearTimeout(t);
-  }, [sections, status.state, editable, saveNow]);
-
-  const registerFlush = live?.registerFlush;
-  useEffect(() => {
-    if (!registerFlush) return;
-    registerFlush(saveNow);
-    return () => registerFlush(null);
-  }, [registerFlush, saveNow]);
-
-  useEffect(() => {
-    if (status.state === "saved") return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [status.state]);
+    form.set("sections", JSON.stringify(list));
+    return savePageSectionsAction({}, form);
+  }, [slug, siteId, pageId]);
+  const { status, touch, saveNow } = useAutosave({ key: `page:${pageId}`, value: sections, save: saveSections, enabled: editable });
+  const latest = useRef(sections);
 
   // Keep the live preview in step with every keystroke.
   const setDraft = live?.setDraft;
@@ -104,26 +60,33 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
 
   // A click on the preview opens that block here.
   const selection = live?.selection;
+  // Which block to scroll into view in this list after the next render.
+  const [reveal, setReveal] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   const [seenSelection, setSeenSelection] = useState(selection?.n ?? 0);
   if (selection && selection.n !== seenSelection) {
     setSeenSelection(selection.n);
-    if (selection.from === "frame" && selection.id) setOpenState(selection.id);
+    if (selection.from === "frame" && selection.id) {
+      setOpenState(selection.id);
+      setReveal((r) => ({ id: selection.id, n: r.n + 1 }));
+    }
   }
   useEffect(() => {
-    if (!selection || selection.from !== "frame" || !selection.id) return;
-    const id = selection.id;
-    requestAnimationFrame(() => listRef.current?.querySelector(`[data-block="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }, [selection]);
+    const el = reveal.id ? listRef.current?.querySelector(`[data-block="${CSS.escape(reveal.id)}"]`) : null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+  }, [reveal]);
 
-  const setOpen = (id: string | null) => {
+  const setOpen = (id: string | null, scroll = false) => {
     setOpenState(id);
     if (id) live?.select(id, "editor");
+    if (id && scroll) setReveal((r) => ({ id, n: r.n + 1 }));
   };
 
   const update = (next: StoredSection[]) => {
     setSections(next);
-    latest.current = { sections: next, version: latest.current.version + 1 };
-    report({ state: "dirty" });
+    latest.current = next;
+    touch(next);
   };
   const patch = (id: string, fn: (s: StoredSection) => StoredSection) => update(sections.map((s) => (s.id === id ? fn(s) : s)));
 
@@ -139,8 +102,28 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
           const check = parseSection(s);
           const isOpen = open === s.id;
           return (
-            <li key={s.id} data-block={s.id} className={`scroll-mt-32 rounded-lg border bg-card shadow-xs ${isOpen ? "border-info/60 ring-1 ring-info/30" : ""}`}>
-              <div className="flex flex-wrap items-center gap-2 p-2 pl-3">
+            <li
+              key={s.id}
+              data-block={s.id}
+              className="scroll-mt-32"
+              onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); setDragOver(i); }}
+              onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) update(moveTo(sections, dragFrom, i)); setDragFrom(null); setDragOver(null); }}
+            >
+              {editable && structure && <InsertHere label={`Add a section before ${def?.label ?? "this section"}`} onClick={() => setPicker({ open: true, at: i })} />}
+              <div className={cn("rounded-lg border bg-card shadow-xs transition-shadow", isOpen && "border-info/60 ring-1 ring-info/30", dragFrom === i && "opacity-50", dragOver === i && dragFrom !== null && dragFrom !== i && "ring-2 ring-info")}>
+              <div className="flex flex-wrap items-center gap-1 p-2 pl-1">
+                {editable && structure && (
+                  <span
+                    draggable
+                    onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.id); }}
+                    onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
+                    title="Drag to move"
+                    aria-hidden
+                    className="flex h-9 w-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground hover:bg-muted active:cursor-grabbing max-md:hidden"
+                  >
+                    <GripVertical className="size-4" />
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => setOpen(isOpen ? null : s.id)}
@@ -159,6 +142,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
                   <div className="flex items-center">
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={`Move ${def?.label} up`} title="Move up" disabled={i === 0} onClick={() => update(move(sections, i, i - 1))}><ArrowUp className="size-4" /></Button>
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={`Move ${def?.label} down`} title="Move down" disabled={i === sections.length - 1} onClick={() => update(move(sections, i, i + 1))}><ArrowDown className="size-4" /></Button>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`Duplicate ${def?.label}`} title="Duplicate" disabled={sections.length >= 40} onClick={() => { const copy = { ...structuredClone(s), id: newSectionId() }; update([...sections.slice(0, i + 1), copy, ...sections.slice(i + 1)]); setOpen(copy.id, true); }}><Copy className="size-4" /></Button>
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={s.hidden ? `Show ${def?.label}` : `Hide ${def?.label}`} title={s.hidden ? "Show on the page" : "Hide from the page"} onClick={() => patch(s.id, (x) => ({ ...x, hidden: !x.hidden }))}>
                       {s.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </Button>
@@ -170,7 +154,7 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
                           action: {
                             label: "Undo",
                             onClick: () => {
-                              const now = latest.current.sections.filter((x) => x.id !== s.id);
+                              const now = latest.current.filter((x) => x.id !== s.id);
                               update([...now.slice(0, i), s, ...now.slice(i)]);
                             },
                           },
@@ -199,23 +183,26 @@ export function SectionEditor({ slug, siteId, pageId, initial, editable, structu
                   </AiSectionProvider>
                 </fieldset>
               )}
+              </div>
             </li>
           );
         })}
       </ol>
 
       {editable && structure && (
-        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed p-3">
-          <div className="grid min-w-48 flex-1 gap-1.5">
-            <Label htmlFor="add-block">Add a section</Label>
-            <select id="add-block" className={selectClass} value={addType} onChange={(e) => setAddType(e.target.value as SectionType)}>
-              {SECTION_TYPES.map((t) => <option key={t} value={t}>{SECTIONS[t].label} – {SECTIONS[t].description}</option>)}
-            </select>
-          </div>
-          <Button type="button" variant="outline" onClick={() => { const s = newSection(addType); update([...sections, s]); setOpen(s.id); }}>
-            <Plus className="size-4" /> Add section
-          </Button>
-        </div>
+        <>
+          <AddSectionButton onClick={() => setPicker({ open: true, at: sections.length })} />
+          <BlockPicker
+            open={picker.open}
+            onOpenChange={(o) => setPicker((p) => ({ ...p, open: o }))}
+            onPick={(type) => {
+              const added = newSection(type, SAMPLE[type] ?? {});
+              update([...sections.slice(0, picker.at), added, ...sections.slice(picker.at)]);
+              setPicker({ open: false, at: 0 });
+              setOpen(added.id, true);
+            }}
+          />
+        </>
       )}
 
       {editable && !live && (

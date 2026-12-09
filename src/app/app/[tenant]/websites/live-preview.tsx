@@ -18,33 +18,121 @@ type LiveEditor = {
   setDraft: (patch: Draft) => void;
   selection: Selection;
   select: (id: string | null, from: "frame" | "editor") => void;
+  /** The combined status of everything that saves on this screen. */
   save: SaveStatus;
-  setSave: (s: SaveStatus) => void;
-  /** Saves now, if there are unsaved changes. True when everything is saved. */
+  setSave: (key: string, s: SaveStatus) => void;
+  /** Saves everything now. True when all of it is saved. */
   flush: () => Promise<boolean>;
-  /** The section editor registers its save function here. */
-  registerFlush: (fn: (() => Promise<boolean>) | null) => void;
+  /** Each autosaving part registers its save function here. */
+  registerFlush: (key: string, fn: (() => Promise<boolean>) | null) => void;
 };
 
 const Ctx = createContext<LiveEditor | null>(null);
+const RANK = { saved: 0, dirty: 1, saving: 2, error: 3 } as const;
 
 /** Shared state of one editor screen: the draft the preview shows, the picked section and save status. */
 export function LiveEditorProvider({ children }: { children: React.ReactNode }) {
   const [draft, setDraftState] = useState<Draft>({});
   const [selection, setSelection] = useState<Selection>({ id: null, from: "editor", n: 0 });
-  const [save, setSave] = useState<SaveStatus>({ state: "saved" });
-  const flushFn = useRef<(() => Promise<boolean>) | null>(null);
-  const flush = useCallback(async () => (flushFn.current ? flushFn.current() : true), []);
-  const registerFlush = useCallback((fn: (() => Promise<boolean>) | null) => { flushFn.current = fn; }, []);
+  const [saves, setSaves] = useState<Record<string, SaveStatus>>({});
+  const flushers = useRef(new Map<string, () => Promise<boolean>>());
+  const flush = useCallback(async () => {
+    const results = await Promise.all([...flushers.current.values()].map((fn) => fn()));
+    return results.every(Boolean);
+  }, []);
+  const registerFlush = useCallback((key: string, fn: (() => Promise<boolean>) | null) => {
+    if (fn) flushers.current.set(key, fn);
+    else flushers.current.delete(key);
+  }, []);
+  const setSave = useCallback((key: string, st: SaveStatus) => setSaves((m) => ({ ...m, [key]: st })), []);
+  const save = useMemo(() => Object.values(saves).reduce<SaveStatus>((worst, st) => (RANK[st.state] > RANK[worst.state] ? st : worst), { state: "saved" }), [saves]);
   const setDraft = useCallback((patch: Draft) => setDraftState((d) => ({ ...d, ...patch })), []);
   const select = useCallback((id: string | null, from: "frame" | "editor") => setSelection((s) => ({ id, from, n: s.n + 1 })), []);
-  const value = useMemo(() => ({ draft, setDraft, selection, select, save, setSave, flush, registerFlush }), [draft, setDraft, selection, select, save, flush, registerFlush]);
+  const value = useMemo(() => ({ draft, setDraft, selection, select, save, setSave, flush, registerFlush }), [draft, setDraft, selection, select, save, setSave, flush, registerFlush]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 /** Null outside an editor screen, so editors also work on their own. */
 export function useLiveEditor() {
   return useContext(Ctx);
+}
+
+const SIGNED_OUT = "You've been signed out. Copy any new text, then reload to sign in.";
+
+/**
+ * Saves a value a moment after it stops changing. Slow saves never overwrite newer edits, the
+ * page warns before closing with unsaved work, and Publish can save everything first.
+ */
+export function useAutosave<T>({ key, value, save, enabled, delay = 1200 }: { key: string; value: T; save: (v: T) => Promise<ActionState>; enabled: boolean; delay?: number }) {
+  const live = useLiveEditor();
+  const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
+  const latest = useRef({ value, version: 0 });
+  const savedVersion = useRef(0);
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const saveRef = useRef(save);
+  useEffect(() => { saveRef.current = save; }, [save]);
+
+  const setSave = live?.setSave;
+  const report = useCallback((s: SaveStatus) => {
+    setStatus(s);
+    setSave?.(key, s);
+  }, [setSave, key]);
+
+  /** Call after every edit. */
+  const touch = useCallback((next: T) => {
+    latest.current = { value: next, version: latest.current.version + 1 };
+    report({ state: "dirty" });
+  }, [report]);
+
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (inFlight.current) await inFlight.current;
+    const { value: snapshot, version } = latest.current;
+    if (version === savedVersion.current) return true;
+    report({ state: "saving" });
+    const run = (async () => {
+      try {
+        const r = await saveRef.current(snapshot);
+        if (r.error) {
+          report({ state: "error", message: r.error.includes("NEXT_REDIRECT") ? SIGNED_OUT : r.error });
+          return false;
+        }
+        savedVersion.current = version;
+        report(latest.current.version === version ? { state: "saved" } : { state: "dirty" });
+        return true;
+      } catch (e) {
+        // The action redirects to sign-in when the session has ended.
+        const signedOut = String((e as { digest?: unknown })?.digest ?? "").startsWith("NEXT_REDIRECT");
+        report({ state: "error", message: signedOut ? SIGNED_OUT : "Couldn't save. Check your connection." });
+        return false;
+      }
+    })();
+    inFlight.current = run;
+    const ok = await run;
+    inFlight.current = null;
+    return ok;
+  }, [report]);
+
+  useEffect(() => {
+    if (!enabled || status.state !== "dirty") return;
+    const t = window.setTimeout(() => void saveNow(), delay);
+    return () => window.clearTimeout(t);
+  }, [value, status.state, enabled, saveNow, delay]);
+
+  const registerFlush = live?.registerFlush;
+  useEffect(() => {
+    if (!registerFlush) return;
+    registerFlush(key, saveNow);
+    return () => registerFlush(key, null);
+  }, [registerFlush, key, saveNow]);
+
+  useEffect(() => {
+    if (status.state === "saved") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [status.state]);
+
+  return { status, touch, saveNow };
 }
 
 const DESKTOP_WIDTH = 1280;
