@@ -9,7 +9,7 @@ export function liveUrl(site: { slug: string }, domains: DomainRow[] = []) {
 export const previewUrl = (siteId: string, path = "") => `/preview/${siteId}${path ? `/${path}` : ""}`;
 
 export const SITE_STATUS: Record<string, { label: string; tone: "neutral" | "success" | "warning" }> = {
-  draft: { label: "Not published yet", tone: "neutral" },
+  draft: { label: "Not live yet", tone: "neutral" },
   live: { label: "Live", tone: "success" },
   offline: { label: "Offline", tone: "warning" },
 };

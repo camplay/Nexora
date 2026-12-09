@@ -79,7 +79,7 @@ export function seoChecks(input: SeoCheckInput): SeoCheck[] {
 
   const h1 = mainHeading(input.sections);
   if (h1) add("heading", "good", "The page starts with a main headline.");
-  else add("heading", "warn", "Start the page with a Hero block so it has a clear main headline.");
+  else add("heading", "warn", "Start the page with a Top banner section so it has a clear main headline.");
 
   const text = pageText(input.sections);
   const count = words(text);

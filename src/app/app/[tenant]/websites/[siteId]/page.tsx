@@ -13,6 +13,8 @@ import { getSite, listDomains, listPages, type DomainDetail } from "@/server/ser
 import { vercelDomainsConfigured } from "@/server/services/vercel-domains";
 import { parseSettings } from "@/site-engine/settings";
 import { FONT_CHOICES, parseTheme } from "@/site-engine/theme";
+import { siteReadiness } from "@/site-engine/readiness";
+import { ReadinessCard } from "../readiness-card";
 import { AddDomainForm, AddPageForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
 import { liveUrl, previewUrl, SITE_STATUS } from "../urls";
 
@@ -61,6 +63,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
         </ul>
       </nav>
       <div className="grid grid-cols-1 gap-6">
+        {structure && editable && <ReadinessCard base={`/app/${slug}/websites/${site.id}`} items={siteReadiness({ status: site.status, theme, settings: parseSettings(site.settings) }, pages)} />}
         <Card id="publish" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Publish</CardTitle>
@@ -85,7 +88,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardContent className="grid gap-6">
             <Table stack>
               <TableHeader>
-                <TableRow><TableHead>Page</TableHead><TableHead>Address</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
+                <TableRow><TableHead>Page</TableHead><TableHead>Web address</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {pages.map((p, i) => (
@@ -93,7 +96,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
                     <TableCell><Link href={`/app/${slug}/websites/${site.id}/pages/${p.id}`} className="font-medium hover:underline">{p.title}</Link></TableCell>
                     <TableCell className="text-muted-foreground">/{p.path}</TableCell>
                     <TableCell>
-                      {!p.published_version_id ? <StatusBadge>Never published</StatusBadge> : p.hasUnpublishedChanges ? <StatusBadge tone="warning">Unpublished changes</StatusBadge> : <StatusBadge tone="success">Published</StatusBadge>}
+                      {!p.published_version_id ? <StatusBadge>Not live yet</StatusBadge> : p.hasUnpublishedChanges ? <StatusBadge tone="warning">Changes not live yet</StatusBadge> : <StatusBadge tone="success">Live</StatusBadge>}
                       {!p.show_in_nav && <span className="ml-2 text-caption text-muted-foreground">Not in menu</span>}
                     </TableCell>
                     <TableCell>

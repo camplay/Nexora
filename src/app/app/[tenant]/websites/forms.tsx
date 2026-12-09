@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
 import { PALETTES } from "@/site-engine/theme";
+import { BLANK_TEMPLATE, TEMPLATES } from "@/site-engine/templates";
 import type { SiteSettings, PageSeo } from "@/site-engine/settings";
 import { ImageFormField } from "./image-picker";
 import { SuggestSeoButton, type SeoFill } from "./ai-tools";
@@ -72,30 +73,58 @@ export function ActionButton({
   );
 }
 
-export function CreateSiteForm({ slug, defaultName, defaultSlug }: { slug: string; defaultName: string; defaultSlug: string }) {
+export function CreateSiteForm({ slug, defaultName, defaultSlug, suggested }: { slug: string; defaultName: string; defaultSlug: string; /** Template that matches the business's industry. */ suggested?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(createSiteAction, {});
+  const [template, setTemplate] = useState(suggested ?? TEMPLATES[0].key);
   const fe = state.fieldErrors ?? {};
+  const choices = [...TEMPLATES.map((t) => ({ key: t.key, label: t.label, description: t.description, colors: PALETTES.find((p) => p.key === t.palette)?.colors })), { key: BLANK_TEMPLATE, label: "Start simple", description: "Just a Home and a Contact page. Add the rest yourself.", colors: undefined }];
   return (
-    <form action={action} className="grid gap-5" noValidate>
-      <Hidden values={{ slug }} />
-      <div className="grid gap-5 md:grid-cols-3">
-        <Field label="Website name" htmlFor="site-name" error={fe.name}>
-          <Input id="site-name" name="name" defaultValue={defaultName} required />
-        </Field>
-        <Field label="Preview address" htmlFor="site-slug" error={fe.siteSlug} hint="Used in the free preview link until a domain is connected.">
-          <Input id="site-slug" name="siteSlug" defaultValue={defaultSlug} required />
-        </Field>
-        <Field label="Starting colors" htmlFor="palette">
-          <select id="palette" name="palette" className={selectClass} defaultValue={PALETTES[0].key}>
-            {PALETTES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </select>
-        </Field>
-      </div>
-      <p className="text-label text-muted-foreground">
-        You&apos;ll start with a Home and a Contact page filled in from your business details. Nothing is public until you publish.
-      </p>
+    <form action={action} className="grid gap-6" noValidate>
+      <Hidden values={{ slug, template }} />
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-label font-medium">What kind of business is it?</legend>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {choices.map((c) => (
+            <label
+              key={c.key}
+              className="relative grid cursor-pointer content-start gap-2 rounded-lg border bg-card p-3 transition-colors hover:border-info has-[:checked]:border-info has-[:checked]:ring-1 has-[:checked]:ring-info has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
+            >
+              <input type="radio" name="template-choice" value={c.key} checked={template === c.key} onChange={() => setTemplate(c.key)} className="sr-only" />
+              <span className="flex h-6 overflow-hidden rounded border" aria-hidden>
+                {c.colors ? (
+                  <>
+                    <span className="flex-[3]" style={{ background: c.colors.primary }} />
+                    <span className="flex-[2]" style={{ background: c.colors.accent }} />
+                    <span className="flex-[2]" style={{ background: c.colors.surface }} />
+                    <span className="flex-[2]" style={{ background: c.colors.dark }} />
+                  </>
+                ) : <span className="flex-1 bg-muted" />}
+              </span>
+              <span className="font-medium">{c.label}</span>
+              <span className="text-caption text-muted-foreground">{c.description}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-caption text-muted-foreground">
+          {template === BLANK_TEMPLATE
+            ? "You'll start with a Home and a Contact page filled in from your business details."
+            : "You'll start with Home, Services, About and Contact pages, filled in from your business details with starter text to change. Colors and fonts can be changed any time."}
+        </p>
+      </fieldset>
+      <Field label="Website name" htmlFor="site-name" error={fe.name} className="max-w-md">
+        <Input id="site-name" name="name" defaultValue={defaultName} required />
+      </Field>
+      <details className="max-w-md rounded-md border" open={Boolean(fe.siteSlug)}>
+        <summary className="flex min-h-10 cursor-pointer list-none items-center px-3 text-label font-medium [&::-webkit-details-marker]:hidden">Free web address</summary>
+        <div className="border-t p-3">
+          <Field label="Address on Nexora" htmlFor="site-slug" error={fe.siteSlug} hint="Your site lives at nexora…/sites/this-name until you connect your own domain.">
+            <Input id="site-slug" name="siteSlug" defaultValue={defaultSlug} required />
+          </Field>
+        </div>
+      </details>
+      <p className="text-label text-muted-foreground">Nothing is public until you publish.</p>
       <FormMessage state={state} />
-      <div><SubmitButton pendingText="Creating…">Create website</SubmitButton></div>
+      <div><SubmitButton pendingText="Creating your website…">Create website</SubmitButton></div>
     </form>
   );
 }
@@ -382,8 +411,8 @@ export function SiteEditingControl({ slug, siteId, editing }: { slug: string; si
     <div className="grid gap-3">
       <p className="text-body">
         {locked
-          ? "Locked: the business can change the words, photos, links and SEO on each page, then publish. Pages, block order, layouts and design are yours."
-          : "Unlocked: owners and admins can change everything, including pages, blocks and design. Staff can always change words and photos only."}
+          ? "Locked: the business can change the words, photos, links and SEO on each page, then publish. Pages, section order, layouts and design are yours."
+          : "Unlocked: owners and admins can change everything, including pages, sections and design. Staff can always change words and photos only."}
       </p>
       <div>
         <ActionButton
