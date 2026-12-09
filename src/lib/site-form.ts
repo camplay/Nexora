@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizePhone } from "@/lib/crm";
+import { cleanTouch } from "@/lib/marketing/touch";
 
 // The website contact form's rules, shared by the form (instant feedback) and the server
 // (the real check). The database checks the same things again.
@@ -34,6 +35,8 @@ export const siteFormSchema = z
       for (const k of UTM_KEYS) if (u[k]) out[k] = u[k];
       return out;
     }),
+    /** Where the visitor came from (see lib/marketing/touch.ts). Bad parts are dropped, never refused. */
+    touch: z.unknown().optional().transform(cleanTouch),
     /** Honeypot: hidden from people, filled in by simple bots. */
     website: text(z.string().max(500)),
     turnstileToken: text(z.string().max(4096)),

@@ -35,6 +35,7 @@ export const workspaceNav: NavGroup[] = [
     label: "Growth",
     items: [
       { segment: "websites", label: "Websites", icon: "websites", description: "Pages, content, images, domains and publishing." },
+      { segment: "marketing", label: "Marketing", icon: "marketing", description: "Campaigns, where your customers come from, and what your marketing earns." },
       { segment: "seo", label: "SEO Manager", icon: "seo", description: "Titles, descriptions, schema and local search." },
       { segment: "automations", label: "Automations", icon: "automations", description: "Reminders, follow-ups and notifications." },
       { segment: "analytics", label: "Analytics", icon: "analytics", description: "Traffic, conversions and revenue trends." },

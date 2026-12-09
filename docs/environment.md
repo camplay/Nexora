@@ -23,3 +23,11 @@ Values are validated at startup in `src/env.ts`. Set them in Vercel under Projec
 | `TURNSTILE_SECRET_KEY` | server only (Sensitive) | Turnstile secret, checked on the server |
 | `TURNSTILE_HOSTNAMES` | server | Comma-separated client domains added to the Turnstile widget (free plan: 10 per widget). The app's own domain is always included. Forms on other domains skip Turnstile and rely on the hidden honeypot field and rate limits (5 per visitor per 10 minutes, 200 per site per hour) |
 | `IP_HASH_SALT` | server only (Sensitive, optional) | Random string (16+ characters) used to fingerprint visitor IPs for form rate limits. Falls back to the service-role key, so rotating that key would otherwise reset rate limits |
+
+## Marketing (M0 onward)
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `INTEGRATIONS_ENCRYPTION_KEY` | server only (Sensitive) | Not needed until accounts like Facebook or Google Ads can be connected (M6 and later). 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts their sign-in tokens with AES-256-GCM before they are stored. Never change it once tokens are stored: they would have to be connected again |
+
+Campaign tracking needs no settings. Public sites remember a visitor's campaign tags, ad click ids and referring site in `sessionStorage` (no cookies) and send them with forms and bookings; `marketing_record_touch()` saves them.

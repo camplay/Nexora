@@ -34,6 +34,11 @@ const serverSchema = publicSchema.extend({
   TWILIO_MESSAGING_WEBHOOK_URL: z.url().optional(),
   /** Vercel sends this with its scheduled jobs (reminders); requests without it are refused. */
   CRON_SECRET: z.string().min(16).optional(),
+  /**
+   * Encrypts tokens for connected accounts (Facebook, Google Ads...). 32 random bytes, base64.
+   * Generate with: openssl rand -base64 32. Never change it without re-encrypting (see docs/environment.md).
+   */
+  INTEGRATIONS_ENCRYPTION_KEY: z.string().refine((s) => Buffer.from(s, "base64").length === 32, "INTEGRATIONS_ENCRYPTION_KEY must be 32 bytes, base64").optional(),
 });
 
 /** On Vercel without an explicit site URL: production uses its main domain, previews their own URL. */

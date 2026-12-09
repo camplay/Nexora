@@ -1,5 +1,6 @@
 "use client";
 
+import { readStoredTouch } from "@/lib/marketing/touch";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { BookingOptions, BookingResult, BookingService } from "@/lib/booking";
 import { loadTurnstile } from "./turnstile";
@@ -270,6 +271,7 @@ export function BookingWidget({
           notes: form.get("notes"),
           smsOptIn: form.get("smsOptIn") === "on",
           website: form.get("website"),
+          touch: readStoredTouch(),
           turnstileToken: token,
         }),
       });

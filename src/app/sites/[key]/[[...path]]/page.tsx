@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { loadPublicPage, loadPublicSite, pathFromSegments } from "@/site-engine/data";
+import { AttributionCapture } from "@/site-engine/attribution-capture";
 import { SitePageView } from "@/site-engine/render";
 import { buildMetadata } from "@/site-engine/seo";
 
@@ -27,7 +28,12 @@ export async function generateMetadata({ params }: PageProps<"/sites/[key]/[[...
 async function SitePage({ params }: { params: PageProps<"/sites/[key]/[[...path]]">["params"] }) {
   const found = await load(params);
   if (!found) notFound();
-  return <SitePageView site={found.site} page={found.page} />;
+  return (
+    <>
+      <AttributionCapture basePath={found.site.basePath} />
+      <SitePageView site={found.site} page={found.page} />
+    </>
+  );
 }
 
 export default function Page({ params }: PageProps<"/sites/[key]/[[...path]]">) {
