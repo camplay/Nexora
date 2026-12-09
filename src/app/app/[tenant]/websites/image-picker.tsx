@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { ImageIcon, Loader2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,7 +12,10 @@ import { finishUploadAction, listMediaAction, startUploadAction } from "./media-
 const MediaSlug = createContext<string | null>(null);
 export const MediaProvider = MediaSlug.Provider;
 
-function storageClient() {
+async function storageClient() {
+  // Loaded on the first upload only: supabase-js is ~67 KB gzipped and most visits to the
+  // website screens never upload anything.
+  const { createClient } = await import("@supabase/supabase-js");
   // Publishable key only. The one-time upload token from the server is what allows the upload.
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -25,7 +27,7 @@ export async function uploadImage(slug: string, file: File): Promise<string> {
   const prepared = await prepareImage(file);
   const start = await startUploadAction(slug, prepared.ext);
   if (!start.ok) throw new Error(start.error);
-  const { error } = await storageClient().uploadToSignedUrl(start.data.path, start.data.token, prepared.blob, {
+  const { error } = await (await storageClient()).uploadToSignedUrl(start.data.path, start.data.token, prepared.blob, {
     contentType: prepared.type,
     cacheControl: "31536000",
   });

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { createUserClient } from "@/server/db/server";
-import { requireProfile, type Profile } from "@/server/auth/session";
+import { getCurrentUser, requireProfile, type Profile } from "@/server/auth/session";
 import { roleAtLeast, type MemberRole } from "@/server/auth/roles";
 
 export const IMPERSONATION_COOKIE = "nx_imp";
@@ -28,22 +28,23 @@ export type TenantContext = {
  * existence of other businesses is not revealed.
  */
 export const getTenantContext = cache(async (slug: string): Promise<TenantContext> => {
-  const profile = await requireProfile(`/app/${slug}`);
+  // Verify the session first (cached), then read the profile and the tenant with the caller's
+  // membership in parallel: one round trip instead of three in a row.
+  const user = await getCurrentUser();
+  if (!user) await requireProfile(`/app/${slug}`); // redirects to sign-in
   const supabase = await createUserClient();
-
-  const { data: tenant } = await supabase
-    .from("tenants")
-    .select("id, name, slug, status, timezone")
-    .eq("slug", slug)
-    .maybeSingle();
-  if (!tenant) notFound();
-
-  const { data: membership } = await supabase
-    .from("tenant_members")
-    .select("role")
-    .eq("tenant_id", tenant.id)
-    .eq("user_id", profile.id)
-    .maybeSingle();
+  const [profile, { data: row }] = await Promise.all([
+    requireProfile(`/app/${slug}`),
+    supabase
+      .from("tenants")
+      .select("id, name, slug, status, timezone, tenant_members(role)")
+      .eq("slug", slug)
+      .eq("tenant_members.user_id", user!.id)
+      .maybeSingle(),
+  ]);
+  if (!row) notFound();
+  const { tenant_members: memberships, ...tenant } = row as typeof row & { tenant_members: { role: MemberRole }[] };
+  const membership = memberships[0] ?? null;
 
   let role = (membership?.role as MemberRole | undefined) ?? null;
   let impersonationId: string | null = null;

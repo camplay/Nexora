@@ -2,7 +2,7 @@ import "server-only";
 import Link from "next/link";
 import { SectionPlaceholder } from "@/components/shell/section-placeholder";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
-import { describeParams, EDITABLE_FIELD, isRunnable } from "@/lib/ai-actions";
+import { canApprove, describeParams, EDITABLE_FIELD, isRunnable } from "@/lib/ai-actions";
 import { formatDateTime } from "@/lib/crm";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast, type MemberRole } from "@/server/auth/roles";
@@ -47,9 +47,7 @@ export function triggerText(a: Pick<ActionRow, "proposed_by" | "trigger_type">) 
   return `Suggested by AI after ${TRIGGERS[a.trigger_type ?? ""] ?? "something happened"}`;
 }
 
-export function canApprove(role: MemberRole, type: ActionTypeSetting | undefined) {
-  return !!type?.available && roleAtLeast(role, type.approver_role ?? "staff");
-}
+export { canApprove };
 
 /** One AI action, with its details, and the approve/dismiss form when it is waiting. */
 export function ActionCard({

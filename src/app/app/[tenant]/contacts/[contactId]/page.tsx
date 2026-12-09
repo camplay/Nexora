@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
-import { dueState, formatDateTime, formatDay, formatMoney, formatPhone, NOTE_TYPE_LABELS, SOURCE_LABELS, type ContactSource, type NoteType } from "@/lib/crm";
+import { dueState, formatDateTime, formatDay, formatMoney, formatPhone, SOURCE_LABELS, type ContactSource } from "@/lib/crm";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { activityTitle } from "@/lib/activity";
 import { roleAtLeast } from "@/server/auth/roles";
 import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
@@ -278,43 +279,3 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
   );
 }
 
-const APPOINTMENT_EVENTS: Record<string, string> = {
-  booked: "Booked",
-  rescheduled: "Rescheduled",
-  cancelled: "Cancelled",
-  completed: "Completed",
-  no_show: "No-show",
-  restored: "Back on the calendar",
-};
-
-const AI_ACTIVITY: Record<string, string> = {
-  "task.create": "Task added by AI",
-  "lead.create": "Lead opened by AI",
-  "contact.note": "Note added by AI",
-  "contact.tag": "Tagged by AI",
-  "contact.update": "Details updated by AI",
-  "lead.move": "Lead moved by AI",
-  "sms.send": "Text sent by AI",
-  "reply.draft": "Reply drafted by AI",
-};
-
-function activityTitle(a: crm.ActivityRow, tz: string, now: Date) {
-  const m = a.meta as Record<string, string | undefined>;
-  switch (a.type) {
-    case "appointment": {
-      const when = m.starts_at ? ` for ${formatDay(m.starts_at, tz, now)}, ${formatTimeInZone(m.starts_at, tz)}` : "";
-      const how = m.event === "booked" && m.source === "website" ? " online" : "";
-      return `${APPOINTMENT_EVENTS[m.event ?? ""] ?? "Appointment"}${how}: ${a.body ?? "appointment"}${m.event === "cancelled" ? "" : when}${m.reason ? ` (${m.reason})` : ""}`;
-    }
-    case "created":
-      return `New lead: ${a.body ?? ""}${m.stage ? ` (${m.stage})` : ""}`;
-    case "stage_change":
-      return `${a.body ?? "Lead"} moved from ${m.from ?? "?"} to ${m.to ?? "?"}`;
-    case "form":
-      return `Website form${m.page ? ` on ${m.page}` : ""}`;
-    case "ai":
-      return `${AI_ACTIVITY[m.action_type ?? ""] ?? "Done by AI"}${String(m.autonomous) === "true" ? " automatically" : m.approved_by_name ? `, approved by ${m.approved_by_name}` : ""}`;
-    default:
-      return NOTE_TYPE_LABELS[a.type as NoteType] ?? a.type;
-  }
-}

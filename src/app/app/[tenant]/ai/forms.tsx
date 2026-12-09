@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useActionState, useState } from "react";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
+import { SectionTabs } from "@/components/shell/link-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,30 +35,9 @@ export function AiTabs({ approvals }: { approvals?: number }) {
   const { tenant } = useParams<{ tenant: string }>();
   const pathname = usePathname();
   const base = `/app/${tenant}/ai`;
-  return (
-    <nav aria-label="AI sections" className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b px-1">
-      {TABS.map((t) => {
-        const href = t.segment ? `${base}/${t.segment}` : base;
-        const active = t.segment === "assistant" || t.segment === "insights" ? pathname.startsWith(href) : pathname === href;
-        return (
-          <Link
-            key={t.segment}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "-mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-label font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
-              active ? "border-highlight text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.label}
-            {t.segment === "approvals" && approvals ? (
-              <span className="rounded-full bg-primary px-1.5 text-caption font-semibold text-primary-foreground">{approvals}</span>
-            ) : null}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  const items = TABS.map((t) => ({ key: t.segment, label: t.label, href: t.segment ? `${base}/${t.segment}` : base, badge: t.segment === "approvals" ? approvals : undefined }));
+  const current = items.find((t) => (t.key === "assistant" || t.key === "insights" ? pathname.startsWith(t.href) : pathname === t.href))?.key ?? "";
+  return <SectionTabs label="AI sections" items={items} current={current} />;
 }
 
 /** Approve (optionally after editing the main text) or dismiss one AI action. */

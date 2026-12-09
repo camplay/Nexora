@@ -1,0 +1,51 @@
+# AI Command Center
+
+Plan for Command Center 1.0 (Milestones 3 and 4 in [../ROADMAP.md](../ROADMAP.md)). It builds on
+the AI platform that already exists; nothing here replaces it.
+
+## What already exists (audited 2026-12-09)
+
+| Piece | Where | State |
+| --- | --- | --- |
+| Gateway: every AI call reserves the business's credits first, settles after | `src/server/ai/gateway.ts`, `wallet.ts`, SQL `ai_reserve` / `ai_settle` | Done |
+| Feature switches, per-feature daily limits, platform kill switch | `ai_features`, `ai_settings`, `app.ai_blocked_reason()` | Done |
+| Action registry (13 types, 8 available) with risk, max mode, approver role, daily limit | table `ai_action_types` | Done |
+| Per-business mode per action: off / advisory / approval / autonomous, plus a ceiling | `ai_action_policies`, AI > Settings | Done |
+| Action lifecycle: proposed, approved, rejected, expired, executing, succeeded, failed, cancelled; expiry; idempotency key; attribution (proposed_by, approved_by, executed_by) | `ai_actions`, `src/server/ai/actions/execute.ts` | Done |
+| Assistant (questions over business records, proposes actions, links only to records it was shown) | AI > Ask, `src/server/services/ai-assistant.ts`, `server/ai/context/records.ts` | Done, but only reachable from the AI tab |
+| Insights, written reports, plan my day, weekly background insights | `ai-insights.ts`, `jobs/ai-weekly-insights.ts` | Done |
+| AI step in automations | `jobs/automation-ai-step.ts` | Done |
+| Prompt-injection guard: customer text wrapped as untrusted | `server/ai/context/untrusted.ts` | Done |
+
+Live AI calls have not run in production yet (no `ANTHROPIC_API_KEY`), and Stripe credit
+purchases wait on the LLC. Credits can be granted by hand from /admin.
+
+## Gaps to close
+
+1. **No single place.** Overview, AI home, Ask and Insights are separate. Command Center joins them: the Overview becomes the Command Center home (Milestone 1 builds its live data half), and Ask Nexora is reachable from every screen.
+2. **Ask Nexora is not global.** Add a launcher in the top bar and ⌘K ("Ask Nexora: ...") that opens a side panel bound to the current page's record (contact, lead, conversation) as context.
+3. **Read tools are prompt-stuffed, not tools.** The assistant gets a fixed snapshot. Command Center 1.0 adds a small read-tool registry (search customers, list leads by filter, appointments in a range, unanswered conversations, overdue tasks, metrics for a period) that the model calls through the gateway. Each tool is a typed service call run as the asking user, so RLS applies; there is no free-form SQL.
+4. **Write tools reuse the action registry.** No new path: the model can only propose rows in `ai_actions`; `execute.ts` runs them under the business's mode for that type. New types (create appointment, create automation draft, draft campaign) are added to `ai_action_types` with `available = false` until built and tested.
+5. **Proactive signals.** A rules pass (no AI cost) finds: new lead not contacted in N hours, unread text older than N hours, missed appointment with no follow-up, automation failing repeatedly, metric moved more than a threshold. Signals are de-duplicated per record and day, ranked, and capped per business per day. AI only writes the wording when the business has background AI on.
+6. **Usage enforcement in the UI.** Show remaining credits and what a request will cost before it runs (estimate exists in `server/ai/estimate.ts`).
+
+## Permission model (unchanged, restated)
+
+- The server decides. The UI hides buttons, but `ai_actions` rows are created and executed only by SQL functions that check role, mode, daily limit, expiry and business status.
+- Modes: **Advisory** (suggest only), **Approval** (prepare and wait), **Autonomous** (run within the daily limit). High-risk types cap at Approval unless the type allows more; `site.publish` is always advisory.
+- Revocation: turning a type off, lowering the ceiling, or turning AI off for the business cancels pending proposals of that type at execution time (execute re-checks the current policy).
+- Attribution: every row records the asking user or `system` with the trigger (automation, weekly job) that caused it.
+
+## Acceptance criteria for Command Center 1.0
+
+- A staff member can ask a question from any screen and get an answer that links only to real records they can see.
+- Asking for a change produces an action card that follows the business's mode for that action type; approval and autonomous runs are logged with the person or process responsible.
+- A viewer can never see the action queue or trigger an action (RLS test).
+- Proactive cards never repeat for the same record on the same day, and never exceed the daily cap.
+- With AI off, out of credits, or the platform kill switch on, every AI entry point says why and nothing is charged.
+
+## Tests to add
+
+- SQL: read-tool functions respect RLS across tenants; signal de-duplication; cap per day.
+- Vitest: tool argument schemas reject unknown fields; tool output never includes token hashes, booking secrets or provider costs; prompt builder wraps customer text.
+- Race: two approvals of the same action run it once (exists for wallet; extend to actions).
