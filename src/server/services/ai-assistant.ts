@@ -25,7 +25,7 @@ export type ChatLink = { label: string; href: string };
 export type ThreadRow = { id: string; title: string; updated_at: string };
 export type ChatMessage = { id: string; role: "user" | "assistant"; body: string; links: ChatLink[]; action_ids: string[]; credit_units: number; created_at: string };
 
-const HREF: Record<string, (slug: string, id: string) => string> = {
+export const HREF: Record<string, (slug: string, id: string) => string> = {
   contact: (s, id) => `/app/${s}/contacts/${id}`,
   lead: (s) => `/app/${s}/leads`,
   appointment: (s) => `/app/${s}/appointments`,
@@ -48,7 +48,7 @@ function linksFor(slug: string, known: KnownRecords, wanted: { id: string; label
 }
 
 /** Saves the actions an answer suggested. Bad or unknown ones are dropped, never guessed. */
-async function proposeAll(
+export async function proposeAll(
   ctx: TenantContext,
   proposals: Proposal[],
   opts: { known: KnownRecords; allowed: readonly RunnableAction[]; stageIds?: Set<string>; usageId: string },
@@ -74,7 +74,7 @@ export async function getFeatureSwitches(tenantId: string) {
   const supabase = await createUserClient();
   const { data } = await supabase.from("ai_settings").select("background").eq("tenant_id", tenantId).maybeSingle();
   const f = (data?.background ?? {}) as Record<string, unknown>;
-  return { lead_response: f.lead_response === true, reply_draft: f.reply_draft === true };
+  return { lead_response: f.lead_response === true, reply_draft: f.reply_draft === true, insights: f.insights === true };
 }
 
 export async function setFeature(tenantId: string, feature: string, enabled: boolean) {

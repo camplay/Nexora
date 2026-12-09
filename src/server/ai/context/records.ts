@@ -21,13 +21,13 @@ export function newKnown(): KnownRecords {
   return new Map();
 }
 
-function ref(known: KnownRecords, kind: RecordKind, id: string, label: string) {
+export function ref(known: KnownRecords, kind: RecordKind, id: string, label: string) {
   known.set(id, { kind, label: label.slice(0, 80) });
   return `[${kind}:${id}]`;
 }
 
 /** Name of a person as a customer typed it: wrapped, since it is customer text. */
-function name(n: unknown) {
+export function name(n: unknown) {
   return untrusted("customer_name", String(n ?? "Unknown"));
 }
 
@@ -179,4 +179,42 @@ export async function conversationTranscript(db: SupabaseClient, tenantId: strin
     contactId: contact?.id ?? null,
     lastInbound: lastInbound ? { body: String(lastInbound.body), at: String(lastInbound.created_at) } : null,
   };
+}
+
+/**
+ * Today's work for one team member's "plan my day": appointments today, and open tasks that
+ * are overdue, due today or have no date. Uses the member's own client (RLS applies).
+ */
+export async function dayAgenda(db: SupabaseClient, tenantId: string, timezone: string, range: { start: string; end: string }, userId: string) {
+  const known = newKnown();
+  const [appts, tasks, leads] = await Promise.all([
+    db.from("appointments").select("id, service_name, starts_at, ends_at, status, address, assigned_to, contact:contacts(id, name)")
+      .eq("tenant_id", tenantId).gte("starts_at", range.start).lt("starts_at", range.end).neq("status", "cancelled").order("starts_at").limit(30),
+    db.from("tasks").select("id, title, due_at, assigned_to, contact:contacts(id, name)").eq("tenant_id", tenantId).is("done_at", null)
+      .or(`due_at.lt.${range.end},due_at.is.null`).order("due_at", { ascending: true, nullsFirst: false }).limit(30),
+    db.from("leads").select("id, title, service, created_at, contact:contacts(id, name), stage:pipeline_stages!inner(kind)")
+      .eq("tenant_id", tenantId).eq("stage.kind", "open").order("updated_at", { ascending: true }).limit(10),
+  ]);
+  const mine = (assigned: unknown) => (assigned === userId ? " (assigned to you)" : assigned ? " (assigned to someone else)" : "");
+  const out: string[] = [];
+  out.push(`## Appointments today\n${
+    (appts.data ?? []).map((a) => {
+      const c = a.contact as unknown as { id: string; name: string } | null;
+      return `- ${ref(known, "appointment", a.id as string, String(a.service_name))} ${a.service_name}, ${when(a.starts_at as string, timezone)} to ${when(a.ends_at as string, timezone)}, ${a.status}${mine(a.assigned_to)}${a.address ? `; address ${untrusted("address", a.address as string)}` : ""}${c ? `; customer ${ref(known, "contact", c.id, c.name)} ${name(c.name)}` : ""}`;
+    }).join("\n") || "None."
+  }`);
+  out.push(`## Open tasks (overdue, due today, or no date)\n${
+    (tasks.data ?? []).map((t) => {
+      const c = t.contact as unknown as { id: string; name: string } | null;
+      const due = t.due_at ? (String(t.due_at) < range.start ? `overdue since ${when(t.due_at as string, timezone)}` : `due ${when(t.due_at as string, timezone)}`) : "no date";
+      return `- ${ref(known, "task", t.id as string, String(t.title))} ${t.title}; ${due}${mine(t.assigned_to)}${c ? `; customer ${ref(known, "contact", c.id, c.name)} ${name(c.name)}` : ""}`;
+    }).join("\n") || "None."
+  }`);
+  out.push(`## Open leads that have waited longest\n${
+    (leads.data ?? []).map((l) => {
+      const c = l.contact as unknown as { id: string; name: string } | null;
+      return `- ${ref(known, "lead", l.id as string, String(l.title))} "${l.title}"${l.service ? ` for ${l.service}` : ""}; created ${when(l.created_at as string, timezone)}${c ? `; customer ${ref(known, "contact", c.id, c.name)} ${name(c.name)}` : ""}`;
+    }).join("\n") || "None."
+  }`);
+  return { text: out.join("\n\n"), known };
 }

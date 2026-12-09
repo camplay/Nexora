@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { serverEnv } from "@/env";
 import { runAiMaintenance } from "@/server/jobs/ai-maintenance";
+import { runWeeklyInsights } from "@/server/jobs/ai-weekly-insights";
+
+export const maxDuration = 300;
 
 /**
  * Vercel Cron calls this once a day (see vercel.json) with "Authorization: Bearer
@@ -12,7 +15,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    return NextResponse.json(await runAiMaintenance());
+    const maintenance = await runAiMaintenance();
+    // Weekly insights run after housekeeping, inside the time this function is allowed.
+    let weekly: unknown = null;
+    try {
+      weekly = await runWeeklyInsights({ budgetMs: 200_000 });
+    } catch (e) {
+      console.error("ai-maintenance: weekly insights failed", e);
+    }
+    return NextResponse.json({ maintenance, weekly });
   } catch (e) {
     console.error("ai-maintenance: run failed", e);
     return NextResponse.json({ error: "failed" }, { status: 500 });

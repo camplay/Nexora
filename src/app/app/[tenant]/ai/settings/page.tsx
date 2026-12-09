@@ -73,6 +73,7 @@ export default async function AiSettingsPage({ params }: PageProps<"/app/[tenant
             {[
               { key: "lead_response", label: "Answer new website leads", text: "When someone sends your website form, AI summarizes it, rates the lead, plans a follow-up task and drafts a first reply." },
               { key: "reply_draft", label: "Reply to incoming texts", text: "When a customer texts you, AI writes a reply. Whether it is sent, waits for approval or is only suggested depends on the “Send a text” setting." },
+              { key: "insights", label: "Weekly insights", text: "Every Monday, AI reads last week’s numbers (counts only, no customer details) and writes a few insight cards on the Insights page. About 5 credits a week." },
             ].map((f) => {
               const on = switches[f.key as keyof typeof switches];
               return (
