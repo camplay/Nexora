@@ -4,7 +4,9 @@ import { normalizePhone } from "@/lib/crm";
 // The website contact form's rules, shared by the form (instant feedback) and the server
 // (the real check). The database checks the same things again.
 
-export const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "referrer"] as const;
+import { UTM_KEYS } from "./site-form-keys";
+
+export { UTM_KEYS, type SiteFormResult } from "./site-form-keys";
 
 /** Missing or null text fields count as empty, so the field-level message is the one shown. */
 const text = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v == null ? "" : v), schema);
@@ -44,7 +46,6 @@ export const siteFormSchema = z
 export type SiteFormInput = z.input<typeof siteFormSchema>;
 export type SiteFormData = z.output<typeof siteFormSchema>;
 
-export type SiteFormResult = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 /** The Nexora app's own host plus the comma-separated list registered with Cloudflare. */
 export function turnstileHostList(siteUrl: string | undefined, listed: string | undefined): string[] {

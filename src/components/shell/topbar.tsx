@@ -10,7 +10,7 @@ import type { NavItem } from "./nav-config";
 import { useShell } from "./shell-context";
 import { ThemeToggle } from "./theme-toggle";
 
-export function Topbar({ items, basePath, demo }: { items: NavItem[]; basePath: string; demo?: boolean }) {
+export function Topbar({ items, basePath, demo, searchable }: { items: NavItem[]; basePath: string; demo?: boolean; searchable?: boolean }) {
   const { setMobileOpen, setCommandOpen } = useShell();
   const pathname = usePathname();
   const segment = pathname.slice(basePath.length).split("/")[1] ?? "";
@@ -43,7 +43,7 @@ export function Topbar({ items, basePath, demo }: { items: NavItem[]; basePath: 
           className="hidden h-8 w-56 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-label text-muted-foreground shadow-xs transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:flex lg:w-64"
         >
           <Search className="size-4" />
-          <span>Jump to…</span>
+          <span>{searchable ? "Search…" : "Jump to…"}</span>
           <Kbd className="ml-auto">⌘K</Kbd>
         </button>
         <Button
@@ -51,7 +51,7 @@ export function Topbar({ items, basePath, demo }: { items: NavItem[]; basePath: 
           size="icon-sm"
           className="sm:hidden"
           onClick={() => setCommandOpen(true)}
-          aria-label="Jump to a section"
+          aria-label={searchable ? "Search" : "Jump to a section"}
         >
           <Search />
         </Button>

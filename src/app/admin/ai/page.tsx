@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SegmentedLinks } from "@/components/shell/link-tabs";
 import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -58,21 +59,7 @@ export default async function AiEconomicsPage({ searchParams }: { searchParams: 
         title="AI economics"
         description="What AI costs Nexora and what businesses used, for platform owners only. Businesses never see provider cost."
         actions={
-          <nav aria-label="Period" className="flex gap-1">
-            {ECONOMICS_PERIODS.map((p) => (
-              <Link
-                key={p}
-                href={`/admin/ai?days=${p}`}
-                aria-current={p === days ? "page" : undefined}
-                className={cn(
-                  "rounded-md border px-3 py-1.5 text-label",
-                  p === days ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted",
-                )}
-              >
-                {p} days
-              </Link>
-            ))}
-          </nav>
+          <SegmentedLinks label="Period" current={String(days)} items={ECONOMICS_PERIODS.map((p) => ({ key: String(p), label: `${p} days`, href: `/admin/ai?days=${p}` }))} />
         }
       />
 

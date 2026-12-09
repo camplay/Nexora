@@ -14,4 +14,3 @@ export function isDemoEnabled() {
 }
 
 export { demoWorkspace, demoUser, DEMO_TENANT_SLUG } from "./workspace";
-export { demoOverview } from "./overview";

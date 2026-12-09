@@ -43,6 +43,8 @@ function ShellFrame({ nav, footerNav, mobileTabs, workspace, user, demo, childre
   const isDesktop = useIsDesktop();
   const iconOnly = !isDesktop || collapsed;
   const items = [...nav.flatMap((g) => g.items), ...footerNav];
+  // Customer search only in a real business workspace (not the admin console or design preview).
+  const searchSlug = !demo && workspace.basePath.startsWith("/app/") ? workspace.basePath.slice(5) : undefined;
 
   return (
     <div className="min-h-dvh">
@@ -90,14 +92,14 @@ function ShellFrame({ nav, footerNav, mobileTabs, workspace, user, demo, childre
           iconOnly ? "md:pl-16" : "md:pl-64",
         )}
       >
-        <Topbar items={items} basePath={workspace.basePath} demo={demo} />
+        <Topbar items={items} basePath={workspace.basePath} demo={demo} searchable={!!searchSlug} />
         <main id="main" className="flex-1 pb-20 md:pb-0">
           {children}
         </main>
       </div>
 
       <MobileTabBar items={mobileTabs} basePath={workspace.basePath} />
-      <CommandMenu items={items} basePath={workspace.basePath} />
+      <CommandMenu items={items} basePath={workspace.basePath} searchSlug={searchSlug} />
     </div>
   );
 }

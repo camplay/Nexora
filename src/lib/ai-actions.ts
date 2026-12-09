@@ -168,3 +168,9 @@ export function checkOutboundText(body: string, allow: OutboundAllowlist, opts: 
   }
   return [...new Set(problems)];
 }
+
+/** Whether someone with this role may approve or dismiss an action of this type. */
+export function canApprove(role: "owner" | "admin" | "staff" | "viewer", type: { available: boolean; approver_role: "owner" | "admin" | "staff" | "viewer" | null } | undefined) {
+  const rank = { owner: 4, admin: 3, staff: 2, viewer: 1 } as const;
+  return !!type?.available && rank[role] >= rank[type.approver_role ?? "staff"];
+}

@@ -21,15 +21,17 @@ Background: [audit](docs/AUDIT.md) · [architecture](docs/ARCHITECTURE.md) ·
 
 Goal: every real business gets a useful home screen from its own data, screens feel instant, and shared UI looks the same everywhere.
 
-- [ ] Live Overview for real businesses (today, needs attention, last 30 days, pipeline, recent activity, get set up), each part streamed separately
-- [ ] Remove the static sample dashboard and the Recharts dependency
-- [ ] Instant loading skeletons for every dashboard and admin screen (`loading.tsx`)
-- [ ] "Not found" inside the app shell for missing records
-- [ ] ⌘K finds customers by name, phone or email and offers quick "new" actions
-- [ ] Shared `SegmentedLinks` (period pickers) and `SectionTabs` (sub-navigation) used everywhere
-- [ ] Tenant lookup: one query instead of two, run alongside the profile read
-- [ ] Public websites no longer load zod; website screens load supabase-js only when uploading
-- [ ] Performance budgets written down and measured before/after
+- [x] Live Overview for real businesses (today, needs attention, last 30 days, pipeline, recent activity, get set up), each part streamed separately
+- [x] Remove the static sample dashboard and the Recharts dependency
+- [x] Instant loading skeletons for every dashboard and admin screen (`loading.tsx`)
+- [x] "Not found" inside the app shell for missing records
+- [x] ⌘K finds customers by name, phone or email and offers quick "new" actions
+- [x] Shared `SegmentedLinks` (period pickers) and `SectionTabs` (sub-navigation) used everywhere
+- [x] Tenant lookup: one query instead of two, run alongside the profile read
+- [x] Public websites no longer load zod; website screens load supabase-js only when uploading
+- [x] Performance budgets written down and measured before/after
+
+Status: **complete, waiting for review** (see the pull request). Live check on production after merge is untested: the build machine cannot sign in to the app.
 
 Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Overview shows only real numbers; tenant isolation suite passes; a viewer sees no AI queue.
 

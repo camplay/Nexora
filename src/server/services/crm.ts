@@ -90,17 +90,38 @@ export async function listContacts(tenantId: string, opts: { q?: string; tag?: s
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
     .limit(opts.limit ?? 200);
-  const q = cleanSearch(opts.q ?? "");
-  if (q) {
-    const digits = q.replace(/\D/g, "");
-    const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`];
-    if (digits.length >= 3) ors.push(`phone.like.%${digits}%`);
-    query = query.or(ors.join(","));
-  }
+  const q = contactSearchFilter(opts.q ?? "");
+  if (q) query = query.or(q);
   if (opts.tag) query = query.contains("tags", [opts.tag]);
   const { data, error, count } = await query;
   fail(error);
   return { contacts: (data ?? []) as ContactRow[], total: count ?? 0 };
+}
+
+/** PostgREST filter matching a name, email or phone, or null for an empty search. */
+function contactSearchFilter(input: string) {
+  const q = cleanSearch(input);
+  if (!q) return null;
+  const digits = q.replace(/\D/g, "");
+  const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`];
+  if (digits.length >= 3) ors.push(`phone.like.%${digits}%`);
+  return ors.join(",");
+}
+
+/** A few contacts for quick search (the ⌘K menu): no count, newest first. */
+export async function searchContacts(tenantId: string, input: string, limit = 8) {
+  const filter = contactSearchFilter(input);
+  if (!filter) return [];
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("contacts")
+    .select("id, name, email, phone")
+    .eq("tenant_id", tenantId)
+    .or(filter)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  fail(error);
+  return (data ?? []) as Pick<ContactRow, "id" | "name" | "email" | "phone">[];
 }
 
 /** Every tag in use, most used first. */

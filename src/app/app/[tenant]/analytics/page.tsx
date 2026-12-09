@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SegmentedLinks } from "@/components/shell/link-tabs";
 import { notFound } from "next/navigation";
 import { BarList } from "@/components/charts/bar-list";
 import { DayColumns } from "@/components/charts/day-columns";
@@ -8,7 +8,6 @@ import { SectionPlaceholder } from "@/components/shell/section-placeholder";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { INSIGHT_PERIODS, formatMetric, parseInsightPeriod } from "@/lib/business-metrics";
 import { dayRange, shortDay, sourceLabel } from "@/lib/reports";
-import { cn } from "@/lib/utils";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import { getMetricsPair } from "@/server/services/ai-insights";
@@ -47,18 +46,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
         title="Analytics"
         description={`${shortDay(from)} to ${shortDay(to)}. Built from your own website, leads and bookings.`}
         actions={
-          <nav aria-label="Period" className="flex gap-1">
-            {INSIGHT_PERIODS.map((p) => (
-              <Link
-                key={p}
-                href={`/app/${slug}/analytics?days=${p}`}
-                aria-current={p === days ? "page" : undefined}
-                className={cn("rounded-md border px-3 py-1.5 text-label", p === days ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}
-              >
-                {p} days
-              </Link>
-            ))}
-          </nav>
+          <SegmentedLinks label="Period" current={String(days)} items={INSIGHT_PERIODS.map((p) => ({ key: String(p), label: `${p} days`, href: `/app/${slug}/analytics?days=${p}` }))} />
         }
       />
       <div className="grid gap-6">

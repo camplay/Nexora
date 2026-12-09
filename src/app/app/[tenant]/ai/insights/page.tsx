@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SegmentedLinks } from "@/components/shell/link-tabs";
 import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { INSIGHT_PERIODS, parseInsightPeriod } from "@/lib/business-metrics";
 import { formatDay } from "@/lib/crm";
-import { cn } from "@/lib/utils";
 import { roleAtLeast } from "@/server/auth/roles";
 import { aiAvailable } from "@/server/ai/gateway";
 import { getMetricsPair, listReports } from "@/server/services/ai-insights";
@@ -52,18 +52,7 @@ export default async function AiInsightsPage({ params, searchParams }: PageProps
               <CardTitle>Your numbers</CardTitle>
               <CardDescription>The last {days} days, compared with the {days} days before.</CardDescription>
             </div>
-            <nav aria-label="Period" className="flex gap-1">
-              {INSIGHT_PERIODS.map((p) => (
-                <Link
-                  key={p}
-                  href={`/app/${slug}/ai/insights?days=${p}`}
-                  aria-current={p === days ? "page" : undefined}
-                  className={cn("rounded-md border px-3 py-1.5 text-label", p === days ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}
-                >
-                  {p} days
-                </Link>
-              ))}
-            </nav>
+            <SegmentedLinks label="Period" current={String(days)} items={INSIGHT_PERIODS.map((p) => ({ key: String(p), label: `${p} days`, href: `/app/${slug}/ai/insights?days=${p}` }))} />
           </CardHeader>
           <CardContent className="grid gap-6">
             <MetricTiles current={pair.current} previous={pair.previous} />

@@ -24,6 +24,9 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
   no_show: "No-show",
 };
 
+/** Badge colour for each appointment status (see StatusBadge). */
+export const STATUS_TONES: Record<AppointmentStatus, "info" | "success" | "neutral" | "warning"> = { scheduled: "info", completed: "success", cancelled: "neutral", no_show: "warning" };
+
 export const SLOT_INTERVALS = [10, 15, 20, 30, 45, 60, 90, 120] as const;
 
 /** "1 hr 30 min", "45 min", "2 hr". */
