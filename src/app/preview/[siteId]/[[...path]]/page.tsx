@@ -2,12 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireProfile } from "@/server/auth/session";
-import { getBusinessForSite, getSiteForPreview, listDomains, listPages } from "@/server/services/sites";
+import { loadDraftSite } from "@/server/preview/load";
 import { contentToPage, pathFromSegments } from "@/site-engine/data";
 import { SitePageView } from "@/site-engine/render";
-import { parseSettings } from "@/site-engine/settings";
-import { parseTheme } from "@/site-engine/theme";
-import type { RenderSite } from "@/site-engine/types";
 
 /**
  * Draft preview for signed-in members. Reads run as the user, so RLS only allows sites of
@@ -18,28 +15,13 @@ export const metadata: Metadata = { title: "Draft preview", robots: { index: fal
 async function Preview({ params }: { params: PageProps<"/preview/[siteId]/[[...path]]">["params"] }) {
   const { siteId, path: segments } = await params;
   await requireProfile(`/preview/${siteId}`);
-  if (!/^[0-9a-f-]{36}$/.test(siteId)) notFound();
-  const site = await getSiteForPreview(siteId);
-  if (!site) notFound();
+  const loaded = await loadDraftSite(siteId, `/preview/${siteId}`);
+  if (!loaded) notFound();
+  const { pages, render } = loaded;
   const path = pathFromSegments(segments);
-  const [pages, domains, business] = await Promise.all([listPages(site.id), listDomains(site.id), getBusinessForSite(site.tenant_id)]);
   const page = pages.find((p) => p.path === path);
   if (!page) notFound();
 
-  const render: RenderSite = {
-    id: site.id,
-    slug: site.slug,
-    name: site.name,
-    theme: parseTheme(site.theme),
-    settings: parseSettings(site.settings),
-    business,
-    pages: pages.map((p) => ({ path: p.path, title: p.title, show_in_nav: p.show_in_nav, noindex: p.noindex, updated_at: p.updated_at })),
-    primaryDomain: domains.find((d) => d.is_primary)?.hostname ?? null,
-    basePath: `/preview/${site.id}`,
-    origin: "",
-    preview: true,
-    copyrightYear: null,
-  };
   return (
     <>
       <div role="status" className="sticky top-0 z-50 bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-black">

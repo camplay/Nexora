@@ -32,6 +32,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
   const designChanged = JSON.stringify(site.theme) !== JSON.stringify(site.published_theme) || JSON.stringify(site.settings) !== JSON.stringify(site.published_settings);
   const pending = pages.filter((p) => p.hasUnpublishedChanges).length;
   const live = liveUrl(site, domains);
+  const firstPage = pages.find((p) => p.path === "") ?? pages[0];
 
   return (
     <PageContainer>
@@ -47,6 +48,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <>
             <Button asChild variant="outline"><Link href={`/app/${slug}/websites`}>All websites</Link></Button>
             <Button asChild variant="outline"><a href={previewUrl(site.id)} target="_blank" rel="noreferrer">Preview draft</a></Button>
+            {firstPage && access !== "none" && <Button asChild><Link href={`/app/${slug}/websites/${site.id}/pages/${firstPage.id}`}>Edit pages</Link></Button>}
           </>
         }
       />
@@ -76,7 +78,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardHeader>
             <CardTitle>Pages</CardTitle>
             <CardDescription>
-              {structure ? "The order here is the order in your site menu." : "Open a page to change its words and photos. Nexora manages the page list and layout of this website."}
+              {structure ? "Open a page to edit it with a live preview. The order here is the order in your site menu." : "Open a page to change its words and photos. Nexora manages the page list and layout of this website."}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">

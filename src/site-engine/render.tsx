@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- logo is an arbitrary https URL chosen by the business. */
+import { Fragment } from "react";
 import { FONT_FAMILIES } from "./fonts";
 import { jsonLdString, structuredData } from "./seo";
 import { RenderSection, SiteButton, siteHref } from "./sections";
@@ -9,7 +10,18 @@ import type { RenderPage, RenderSite } from "./types";
  * A complete client web page: header, sections, footer and structured data. Pass children
  * to show app content (like a customer's appointment) inside the site's own header and footer.
  */
-export function SitePageView({ site, page, children }: { site: RenderSite; page: RenderPage; children?: React.ReactNode }) {
+export function SitePageView({
+  site,
+  page,
+  children,
+  wrapSection,
+}: {
+  site: RenderSite;
+  page: RenderPage;
+  children?: React.ReactNode;
+  /** The editor's live preview wraps each section so it can be picked by clicking. */
+  wrapSection?: (id: string, node: React.ReactNode) => React.ReactNode;
+}) {
   const style = {
     ...themeVars(site.theme),
     "--site-font-heading": FONT_FAMILIES[site.theme.fonts.heading],
@@ -35,7 +47,10 @@ export function SitePageView({ site, page, children }: { site: RenderSite; page:
           <>
             {/* Every page needs one main heading. Only a hero at the top provides one. */}
             {visible[0].type !== "hero" && <h1 className="sr-only">{page.seo.title || page.title}</h1>}
-            {visible.map((s, i) => <RenderSection key={s.id} section={s} site={site} first={i === 0} />)}
+            {visible.map((s, i) => {
+              const node = <RenderSection key={s.id} section={s} site={site} first={i === 0} />;
+              return wrapSection ? <Fragment key={s.id}>{wrapSection(s.id, node)}</Fragment> : node;
+            })}
           </>
         )}
       </main>

@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
   const isDemo = path.startsWith("/app/ridgeline") && process.env.VERCEL_ENV !== "production";
-  if (!data.user && !isDemo && (path.startsWith("/admin") || path.startsWith("/app/") || path.startsWith("/preview/"))) {
+  if (!data.user && !isDemo && (path.startsWith("/admin") || path.startsWith("/app/") || path.startsWith("/preview/") || path.startsWith("/editor-frame/"))) {
     const signIn = request.nextUrl.clone();
     signIn.pathname = "/sign-in";
     signIn.search = `?next=${encodeURIComponent(path)}`;
