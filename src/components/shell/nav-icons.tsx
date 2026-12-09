@@ -6,6 +6,7 @@ import {
   Globe,
   LayoutDashboard,
   MessagesSquare,
+  Presentation,
   ScrollText,
   Search,
   Settings,
@@ -32,6 +33,7 @@ export const navIcons = {
   businesses: Building2,
   billing: CreditCard,
   audit: ScrollText,
+  demo: Presentation,
 } satisfies Record<string, LucideIcon>;
 
 export type NavIconName = keyof typeof navIcons;
