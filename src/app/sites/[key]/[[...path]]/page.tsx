@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { loadPublicPage, loadPublicSite, pathFromSegments } from "@/site-engine/data";
 import { AttributionCapture } from "@/site-engine/attribution-capture";
 import { SitePageView } from "@/site-engine/render";
+import { ViewBeacon } from "@/site-engine/view-beacon";
 import { buildMetadata } from "@/site-engine/seo";
 
 /**
@@ -32,6 +33,7 @@ async function SitePage({ params }: { params: PageProps<"/sites/[key]/[[...path]
     <>
       <AttributionCapture basePath={found.site.basePath} />
       <SitePageView site={found.site} page={found.page} />
+      <ViewBeacon siteId={found.site.id} path={found.page.path} />
     </>
   );
 }
