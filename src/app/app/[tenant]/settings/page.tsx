@@ -6,7 +6,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getWorkspaceContext } from "@/lib/workspace";
 import { ROLE_LABELS, roleAtLeast, type MemberRole } from "@/server/auth/roles";
 import { getBusinessProfile, listMembers, listPendingInvitations } from "@/server/services/tenants";
-import { AiSwitchForm, BusinessForm, InviteStaffForm, MemberRoleControl, RemoveMemberButton } from "./forms";
+import { AiSwitchForm, BusinessForm, InviteStaffForm, MemberRoleControl, NotificationPrefsForm, RemoveMemberButton } from "./forms";
+import { NOTIFICATION_KINDS, NOTIFICATION_LABELS } from "@/lib/notifications";
+import { getMutedKinds } from "@/server/services/notifications";
 import { formatCredits } from "@/server/ai/credits";
 import { getAiBalance } from "@/server/ai/wallet";
 
@@ -22,17 +24,21 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
 
   const isAdmin = roleAtLeast(ctx.role, "admin");
   const isOwner = roleAtLeast(ctx.role, "owner");
-  const [profile, members, invites, ai] = await Promise.all([
+  const isStaff = roleAtLeast(ctx.role, "staff");
+  const [profile, members, invites, ai, muted] = await Promise.all([
     getBusinessProfile(ctx.tenant.id),
     listMembers(ctx.tenant.id),
     isAdmin ? listPendingInvitations(ctx.tenant.id) : Promise.resolve([]),
     getAiBalance(ctx.tenant.id),
+    isStaff ? getMutedKinds(ctx.tenant.id, ctx.profile.id) : Promise.resolve([]),
   ]);
+  const myKinds = NOTIFICATION_KINDS.filter((k) => roleAtLeast(ctx.role, NOTIFICATION_LABELS[k].minRole))
+    .map((k) => ({ key: k, ...NOTIFICATION_LABELS[k] }));
   const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: ctx.tenant.timezone });
 
   return (
     <PageContainer>
-      <PageHeader title="Settings" description="Business details and your team. Notifications, billing and integrations arrive in later phases." />
+      <PageHeader title="Settings" description="Business details, your team and your notifications. Billing and integrations arrive in later phases." />
       <div className="grid gap-6">
         <Card>
           <CardHeader>
@@ -82,6 +88,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
             {isAdmin && ctx.canWrite && <InviteStaffForm slug={slug} canInviteOwner={isOwner} />}
           </CardContent>
         </Card>
+        {isStaff && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Your notifications</CardTitle>
+              <CardDescription>What shows up in the bell at the top of the screen. These choices are yours only.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <NotificationPrefsForm slug={slug} kinds={myKinds} muted={muted} />
+            </CardContent>
+          </Card>
+        )}
         {ai && (
           <Card>
             <CardHeader>

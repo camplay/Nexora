@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { dueState, formatDateTime, formatDay, formatMoney, formatPhone, SOURCE_LABELS, type ContactSource } from "@/lib/crm";
 import { getWorkspaceContext } from "@/lib/workspace";
-import { activityTitle } from "@/lib/activity";
+import { parseTimelineCursor, parseTimelineFilter } from "@/lib/timeline";
 import { roleAtLeast } from "@/server/auth/roles";
 import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
@@ -19,7 +19,6 @@ import { formatTimeInZone, STATUS_LABELS } from "@/lib/booking";
 import { STATUS_TONE } from "../../appointments/tabs";
 import {
   ContactForm,
-  DeleteActivityButton,
   DeleteContactButton,
   DeleteTaskButton,
   LeadEditForm,
@@ -28,6 +27,7 @@ import {
   TaskForm,
   TaskToggle,
 } from "../crm-forms";
+import { ContactTimeline } from "./timeline";
 
 // "Suggest next step" runs one AI request.
 export const maxDuration = 60;
@@ -37,8 +37,10 @@ export const metadata: Metadata = { title: "Contact" };
 const KIND_TONE: Record<string, StatusTone> = { open: "info", won: "success", lost: "neutral" };
 const DUE_TONE: Record<string, StatusTone> = { overdue: "danger", today: "warning", upcoming: "neutral" };
 
-export default async function ContactPage({ params }: PageProps<"/app/[tenant]/contacts/[contactId]">) {
-  const { tenant: slug, contactId } = await params;
+export default async function ContactPage({ params, searchParams }: PageProps<"/app/[tenant]/contacts/[contactId]">) {
+  const [{ tenant: slug, contactId }, sp] = await Promise.all([params, searchParams]);
+  const filter = parseTimelineFilter(sp.show);
+  const before = parseTimelineCursor(sp.before);
   const ws = await getWorkspaceContext(slug);
   const ctx = ws?.tenant;
   if (!ctx || !/^[0-9a-f-]{36}$/i.test(contactId)) notFound();
@@ -48,10 +50,12 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
   const tz = ctx.tenant.timezone;
   const canEdit = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
   const isAdmin = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
-  const [leads, activities, tasks, pipeline, members, appointments] = await Promise.all([
+  const tasksPromise = crm.listTasks(ctx.tenant.id, { contactId: contact.id });
+  const [leads, formMessages, tasks, timeline, pipeline, members, appointments] = await Promise.all([
     crm.listContactLeads(ctx.tenant.id, contact.id),
-    crm.listActivities(ctx.tenant.id, contact.id),
-    crm.listTasks(ctx.tenant.id, { contactId: contact.id }),
+    crm.listActivities(ctx.tenant.id, contact.id, { types: ["form"] }),
+    tasksPromise,
+    tasksPromise.then((t) => crm.getContactTimeline(ctx.tenant.id, contact.id, { filter, before, tasks: t })),
     crm.getDefaultPipeline(ctx.tenant.id),
     canEdit ? crm.listMembers(ctx.tenant.id) : Promise.resolve([]),
     booking.listContactAppointments(ctx.tenant.id, contactId),
@@ -77,7 +81,7 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
         actions={
           <>
             {contact.phone && <Button asChild variant="outline"><a href={`tel:${contact.phone}`}><Phone className="size-4" aria-hidden /> Call</a></Button>}
-            {contact.phone && <Button asChild variant="outline"><a href={`sms:${contact.phone}`}><MessageSquare className="size-4" aria-hidden /> Text</a></Button>}
+            {contact.phone && <Button asChild variant="outline"><Link href={`${base}/conversations?phone=${encodeURIComponent(contact.phone)}`}><MessageSquare className="size-4" aria-hidden /> Text</Link></Button>}
             {contact.email && <Button asChild variant="outline"><a href={`mailto:${contact.email}`}><Mail className="size-4" aria-hidden /> Email</a></Button>}
             {canEdit && <Button asChild variant="outline"><Link href={`${base}/appointments/new?contact=${contact.id}`}><CalendarPlus className="size-4" aria-hidden /> Book</Link></Button>}
             <Button asChild variant="ghost"><Link href={`${base}/contacts`}><ArrowLeft className="size-4" aria-hidden /> Contacts</Link></Button>
@@ -96,7 +100,7 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
               {leads.length === 0 && <p className="text-label text-muted-foreground">No leads yet.</p>}
               {leads.map((l) => {
                 const stage = stageById.get(l.stage_id);
-                const leadMessages = activities.filter((a) => a.lead_id === l.id && a.type === "form" && a.body);
+                const leadMessages = formMessages.filter((a) => a.lead_id === l.id && a.body);
                 return (
                   <details key={l.id} className="group rounded-lg border" open={leads.length === 1}>
                     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-3 [&::-webkit-details-marker]:hidden">
@@ -139,40 +143,25 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="timeline" className="scroll-mt-20">
             <CardHeader>
               <CardTitle>Timeline</CardTitle>
-              <CardDescription>Notes, calls and every change to this person’s leads, newest first.</CardDescription>
+              <CardDescription>Notes, texts, follow-ups and every change to this person’s leads, newest first.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-5">
-              {canEdit && <NoteForm slug={slug} contactId={contact.id} />}
-              {activities.length === 0 ? (
-                <p className="text-label text-muted-foreground">Nothing here yet.</p>
-              ) : (
-                <ol className="grid gap-0">
-                  {activities.map((a) => {
-                    const own = a.actor_id === ctx.profile.id;
-                    const deletable = canEdit && ["note", "call", "email", "sms"].includes(a.type) && (own || isAdmin);
-                    const who = a.actor?.full_name || a.actor?.email;
-                    return (
-                      <li key={a.id} className="relative grid gap-1 border-l py-3 pl-5 before:absolute before:top-4.5 before:-left-[5px] before:size-2.5 before:rounded-full before:border-2 before:border-card before:bg-muted-foreground/60">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {a.type === "ai" && <StatusBadge tone="active">AI</StatusBadge>}
-                          <span className="text-label font-medium">{activityTitle(a, tz, now)}</span>
-                          <span className="text-caption text-muted-foreground">
-                            {formatDateTime(a.created_at, tz, now)}
-                            {who && a.type !== "ai" && ` · ${who}`}
-                          </span>
-                          {deletable && <span className="ml-auto"><DeleteActivityButton slug={slug} contactId={contact.id} activityId={a.id} /></span>}
-                        </div>
-                        {a.body && ["note", "call", "email", "sms", "form", "ai"].includes(a.type) && (
-                          <p className="whitespace-pre-wrap break-words text-body">{a.body}</p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
+              {canEdit && !before && <NoteForm slug={slug} contactId={contact.id} />}
+              <ContactTimeline
+                slug={slug}
+                contactId={contact.id}
+                entries={timeline.items}
+                filter={filter}
+                before={before}
+                next={timeline.next}
+                tz={tz}
+                viewerId={ctx.profile.id}
+                canEdit={canEdit}
+                isAdmin={isAdmin}
+              />
             </CardContent>
           </Card>
         </div>

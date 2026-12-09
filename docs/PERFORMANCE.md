@@ -95,9 +95,18 @@ What changed:
 
 Not measured here: real LCP/INP (needs production traffic or Speed Insights), and server timings (no production database access from the build machine). Check Vercel logs after deploy.
 
+## Milestone 2 (notifications, timeline, contacts pages)
+
+Measured the same way after Milestone 2.
+
+- **Dashboard screens +1 to +2 KB:** the notification bell and the shared status provider (counts for the bell and sidebar). They refresh on navigation and when the tab comes back into view; there is no polling.
+- **Contact page 293 → 295 KB:** the merged timeline is server-rendered; the extra is the bell.
+- **Overview 286 → 287 KB, client websites unchanged at 193 KB.**
+- **Database:** the top bar counts are one Server Action with three count queries (`head: true`, so no rows come back). The contact timeline reads activities and texts in parallel, at most 30 of each per page, and reuses the follow-ups the page already loads. The contacts list now reads 50 rows per page instead of up to 200.
+- Website editor screens stay at 304 to 318 KB, still over the 300 KB dashboard budget but inside the 330 KB editor budget.
+
 ## Known opportunities (next milestones)
 
 - zod is still in most dashboard screens (31 KB gz) because client forms validate with the shared schemas. Worth it for forms; split constants out of `src/lib/*.ts` where a component only needs labels.
 - Functions run in `pdx1`, Supabase in `us-west-1`. Moving functions to `sfo1` (vercel.json `regions`) would cut each database round trip by roughly 15 to 20 ms. Low risk; do it with a before/after log comparison.
-- Contacts list loads up to 200 rows with an exact count; paginate in Milestone 2.
 - Leads board loads up to 1,000 leads; fine today, revisit past a few hundred open leads.

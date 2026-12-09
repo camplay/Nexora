@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
-import { changeRoleAction, inviteStaffAction, removeMemberAction, saveBusinessAction, setAiEnabledAction } from "./actions";
+import { changeRoleAction, inviteStaffAction, removeMemberAction, saveBusinessAction, setAiEnabledAction, saveNotificationPrefsAction } from "./actions";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
@@ -137,6 +137,30 @@ export function AiSwitchForm({ slug, enabled, canTurnOn }: { slug: string; enabl
       <div>
         <SubmitButton variant={enabled ? "outline" : "default"} pendingText="Saving…">{enabled ? "Turn AI off" : "Turn AI on"}</SubmitButton>
       </div>
+    </form>
+  );
+}
+
+/** Checkboxes for which notifications this person gets in the bell. */
+export function NotificationPrefsForm({ slug, kinds, muted }: { slug: string; kinds: { key: string; label: string; help: string }[]; muted: string[] }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveNotificationPrefsAction, {});
+  return (
+    <form action={action} className="grid gap-4">
+      <input type="hidden" name="slug" value={slug} />
+      <fieldset className="grid gap-3">
+        <legend className="sr-only">Notify me about</legend>
+        {kinds.map((k) => (
+          <label key={k.key} className="flex items-start gap-3">
+            <input type="checkbox" name="on" value={k.key} defaultChecked={!muted.includes(k.key)} className="mt-1 size-4 accent-primary" />
+            <span className="grid gap-0.5">
+              <span className="text-label font-medium">{k.label}</span>
+              <span className="text-caption text-muted-foreground">{k.help}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <FormMessage state={state} />
+      <div><SubmitButton variant="outline" pendingText="Saving…">Save notification choices</SubmitButton></div>
     </form>
   );
 }

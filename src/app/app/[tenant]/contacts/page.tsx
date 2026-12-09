@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Search, Users } from "lucide-react";
+import { redirect } from "next/navigation";
+import { ChevronLeft, ChevronRight, Plus, Search, Users } from "lucide-react";
 import { EmptyState, PageContainer, PageHeader } from "@/components/shell/page-header";
 import { SectionPlaceholder } from "@/components/shell/section-placeholder";
 import { Badge } from "@/components/ui/badge";
@@ -8,13 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDay, formatPhone, SOURCE_LABELS, type ContactSource } from "@/lib/crm";
+import { CONTACT_SOURCES, CONTACTS_PAGE_SIZE, formatDay, formatPhone, parsePage, SOURCE_LABELS, type ContactSource } from "@/lib/crm";
 import { cn } from "@/lib/utils";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import { listContacts, listTags } from "@/server/services/crm";
 
 export const metadata: Metadata = { title: "Contacts" };
+
+const selectClass =
+  "h-9 w-auto rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
 
 export default async function ContactsPage({ params, searchParams }: PageProps<"/app/[tenant]/contacts">) {
   const { tenant: slug } = await params;
@@ -26,17 +30,29 @@ export default async function ContactsPage({ params, searchParams }: PageProps<"
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
   const tag = typeof sp.tag === "string" ? sp.tag : "";
+  const source = CONTACT_SOURCES.includes(sp.source as ContactSource) ? (sp.source as ContactSource) : "";
+  const page = parsePage(sp.page);
   const canAdd = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
-  const [{ contacts, total }, tags] = await Promise.all([listContacts(ctx.tenant.id, { q, tag }), listTags(ctx.tenant.id)]);
+  const [{ contacts, total }, tags] = await Promise.all([
+    listContacts(ctx.tenant.id, { q, tag, source, limit: CONTACTS_PAGE_SIZE, offset: (page - 1) * CONTACTS_PAGE_SIZE }),
+    listTags(ctx.tenant.id),
+  ]);
   const base = `/app/${slug}/contacts`;
-  const filtered = !!(q || tag);
-  const tagHref = (t: string) => {
+  const filtered = !!(q || tag || source);
+  const href = (next: { tag?: string; page?: number }) => {
     const s = new URLSearchParams();
     if (q) s.set("q", q);
-    if (t !== tag) s.set("tag", t);
+    if (source) s.set("source", source);
+    const t = next.tag ?? tag;
+    if (t) s.set("tag", t);
+    if (next.page && next.page > 1) s.set("page", String(next.page));
     const qs = s.toString();
     return qs ? `${base}?${qs}` : base;
   };
+  if (total < 0) redirect(href({}));
+  const tagHref = (t: string) => href({ tag: t === tag ? "" : t });
+  const pages = Math.max(1, Math.ceil(total / CONTACTS_PAGE_SIZE));
+  const first = (page - 1) * CONTACTS_PAGE_SIZE + 1;
 
   return (
     <PageContainer>
@@ -62,6 +78,11 @@ export default async function ContactsPage({ params, searchParams }: PageProps<"
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input id="contact-search" name="q" type="search" defaultValue={q} placeholder="Name, email or phone" className="pl-9" />
             </div>
+            <label htmlFor="contact-source" className="sr-only">Where they came from</label>
+            <select id="contact-source" name="source" defaultValue={source} className={selectClass}>
+              <option value="">Any source</option>
+              {CONTACT_SOURCES.map((s) => <option key={s} value={s}>{SOURCE_LABELS[s]}</option>)}
+            </select>
             <Button type="submit" variant="outline">Search</Button>
             {filtered && <Button asChild variant="ghost"><Link href={base}>Clear</Link></Button>}
           </form>
@@ -86,7 +107,7 @@ export default async function ContactsPage({ params, searchParams }: PageProps<"
 
           <p className="text-caption text-muted-foreground" role="status">
             {filtered ? `${total} ${total === 1 ? "match" : "matches"}` : `${total} ${total === 1 ? "contact" : "contacts"}`}
-            {contacts.length < total && `, showing the newest ${contacts.length}`}
+            {pages > 1 && contacts.length > 0 && `, showing ${first} to ${first + contacts.length - 1}`}
           </p>
 
           {contacts.length === 0 ? (
@@ -124,6 +145,18 @@ export default async function ContactsPage({ params, searchParams }: PageProps<"
                 </TableBody>
               </Table>
             </Card>
+          )}
+
+          {pages > 1 && (
+            <nav aria-label="Pages" className="flex items-center justify-between gap-2">
+              {page > 1 ? (
+                <Button asChild variant="outline"><Link href={href({ page: page - 1 })}><ChevronLeft className="size-4" aria-hidden /> Newer</Link></Button>
+              ) : <span />}
+              <span className="text-caption text-muted-foreground tabular-nums">Page {page} of {pages}</span>
+              {page < pages ? (
+                <Button asChild variant="outline"><Link href={href({ page: page + 1 })}>Older <ChevronRight className="size-4" aria-hidden /></Link></Button>
+              ) : <span />}
+            </nav>
           )}
         </div>
       )}

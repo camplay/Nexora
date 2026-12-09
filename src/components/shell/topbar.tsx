@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NavItem } from "./nav-config";
 import { useShell } from "./shell-context";
+import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Topbar({ items, basePath, demo, searchable }: { items: NavItem[]; basePath: string; demo?: boolean; searchable?: boolean }) {
@@ -55,6 +56,7 @@ export function Topbar({ items, basePath, demo, searchable }: { items: NavItem[]
         >
           <Search />
         </Button>
+        {searchable && <NotificationBell />}
         <ThemeToggle />
       </div>
     </header>

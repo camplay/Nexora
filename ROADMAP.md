@@ -37,12 +37,12 @@ Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Over
 
 ## Milestone 2: unified customer experience, connected workflows, notifications, onboarding
 
-- [ ] Contact page timeline merges notes, form messages, texts, appointments, tasks and AI actions (one service, paginated)
-- [ ] Contacts list: server-side pagination and filters (source, tag, has open lead)
-- [ ] Cross-links: from a lead or appointment to the conversation and back; "text this customer" everywhere a phone shows
-- [ ] In-app notifications (new lead, new text, booking, approval waiting, automation failing): one `notifications` table, per-user read state, bell in the top bar, per-person preferences
-- [ ] Sidebar counts (unread texts, approvals) refreshed on navigation
-- [ ] Self-serve onboarding part 1 (signup + set-up wizard), only after Cameron approves the onboarding plan
+- [x] Contact page timeline merges notes, form messages, texts, appointments, tasks and AI actions (one service, paginated)
+- [x] Contacts list: server-side pagination and filters (source, tag); "has open lead" left for later
+- [x] Cross-links: "Text" on contacts and appointments opens the in-app conversation; timeline texts link to their conversation; conversations already link to the contact
+- [x] In-app notifications (new lead, new text, booking, approval waiting, automation failing): one `notifications` table, per-user read state, bell in the top bar, per-person preferences
+- [x] Sidebar counts (unread texts, approvals) refreshed on navigation
+- [ ] Self-serve onboarding part 1 (signup + set-up wizard), only after Cameron approves the onboarding plan (on hold)
 
 ## Milestone 3: AI Command Center interface and engine
 

@@ -69,7 +69,7 @@ export async function getAttention(ctx: TenantContext): Promise<Attention> {
 }
 
 /** AI actions this person could approve now (same rule as the AI approvals tab). */
-async function approvalsWaiting(ctx: TenantContext) {
+export async function approvalsWaiting(ctx: TenantContext) {
   const [settings, open] = await Promise.all([getAutonomySettings(ctx.tenant.id), listOpenActions(ctx.tenant.id)]);
   const types = new Map(settings.types.map((x) => [x.key, x]));
   return open.filter((a) => a.mode !== "advisory" && canApprove(ctx.role, types.get(a.action_type))).length;

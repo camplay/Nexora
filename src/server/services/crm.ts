@@ -1,6 +1,7 @@
 import "server-only";
 import { createUserClient } from "@/server/db/server";
 import { friendlyDbError } from "@/server/services/invitations";
+import { ACTIVITY_TYPES_BY_FILTER, isBefore, mergeTimeline, type TimelineCursor, type TimelineFilter } from "@/lib/timeline";
 import { cleanSearch, positionBetween, type ContactInput, type LeadInput, type NoteType, type StageKind } from "@/lib/crm";
 
 /**
@@ -82,18 +83,27 @@ export function crmError(message: string) {
 
 // ---------------------------------------------------------------- contacts
 
-export async function listContacts(tenantId: string, opts: { q?: string; tag?: string; limit?: number } = {}) {
+export async function listContacts(
+  tenantId: string,
+  opts: { q?: string; tag?: string; source?: string; limit?: number; offset?: number } = {},
+) {
   const supabase = await createUserClient();
+  const limit = opts.limit ?? 200;
+  const offset = opts.offset ?? 0;
   let query = supabase
     .from("contacts")
     .select(CONTACT_COLUMNS, { count: "exact" })
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
-    .limit(opts.limit ?? 200);
+    .order("id", { ascending: false })
+    .range(offset, offset + limit - 1);
   const q = contactSearchFilter(opts.q ?? "");
   if (q) query = query.or(q);
   if (opts.tag) query = query.contains("tags", [opts.tag]);
+  if (opts.source) query = query.eq("source", opts.source);
   const { data, error, count } = await query;
+  // A page past the end: PostgREST answers 416 (PGRST103). Show nothing; the page links back.
+  if (error && (error as { code?: string }).code === "PGRST103") return { contacts: [] as ContactRow[], total: -1 };
   fail(error);
   return { contacts: (data ?? []) as ContactRow[], total: count ?? 0 };
 }
@@ -426,15 +436,17 @@ export async function deleteStage(tenantId: string, id: string) {
 
 // ---------------------------------------------------------------- timeline
 
-export async function listActivities(tenantId: string, contactId: string) {
+export async function listActivities(tenantId: string, contactId: string, opts: { types?: string[] } = {}) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase
+  let q = supabase
     .from("activities")
     .select("id, lead_id, type, body, meta, actor_id, created_at, actor:profiles(full_name, email)")
     .eq("tenant_id", tenantId)
     .eq("contact_id", contactId)
     .order("created_at", { ascending: false })
     .limit(200);
+  if (opts.types) q = q.in("type", opts.types);
+  const { data, error } = await q;
   fail(error);
   return (data ?? []) as unknown as ActivityRow[];
 }
@@ -523,4 +535,126 @@ export async function listMembers(tenantId: string): Promise<Member[]> {
   return ((data ?? []) as unknown as { user_id: string; profiles: { email: string; full_name: string | null } | null }[])
     .map((m) => ({ id: m.user_id, name: m.profiles?.full_name || m.profiles?.email || "Teammate" }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ---------------------------------------------------------------- unified timeline
+
+export type TimelineEntry =
+  | { source: "activity"; at: string; id: string; activity: ActivityRow }
+  | {
+      source: "text";
+      at: string;
+      id: string;
+      text: { direction: "inbound" | "outbound"; kind: string; body: string; status: string; conversation_id: string; sender: string | null };
+    }
+  | { source: "task"; at: string; id: string; task: TaskRow; event: "added" | "done" };
+
+const TIMELINE_PAGE = 30;
+
+/** PostgREST filter for rows older than the cursor (created_at desc, id desc). */
+function olderThan(cursor: TimelineCursor) {
+  return `created_at.lt."${cursor.at}",and(created_at.eq."${cursor.at}",id.lt.${cursor.id})`;
+}
+
+/**
+ * One timeline for a contact: activities (notes, calls, lead changes, bookings, AI), texts from
+ * their conversations, and follow-ups added or finished. Each source is read as the signed-in
+ * user under RLS, then merged newest first with a cursor for older entries.
+ */
+export async function getContactTimeline(
+  tenantId: string,
+  contactId: string,
+  opts: { filter?: TimelineFilter; before?: TimelineCursor | null; tasks?: TaskRow[]; limit?: number } = {},
+) {
+  const filter = opts.filter ?? "all";
+  const before = opts.before ?? null;
+  const limit = opts.limit ?? TIMELINE_PAGE;
+  const supabase = await createUserClient();
+  const activityTypes = ACTIVITY_TYPES_BY_FILTER[filter];
+
+  const activities = async () => {
+    if (activityTypes && activityTypes.length === 0) return { items: [], more: false };
+    let q = supabase
+      .from("activities")
+      .select("id, lead_id, type, body, meta, actor_id, created_at, actor:profiles(full_name, email)")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", contactId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+    if (activityTypes) q = q.in("type", activityTypes);
+    if (before) q = q.or(olderThan(before));
+    const { data, error } = await q;
+    fail(error);
+    const rows = (data ?? []) as unknown as ActivityRow[];
+    return {
+      items: rows.map((a) => ({ source: "activity" as const, at: a.created_at, id: a.id, activity: a })),
+      more: rows.length === limit,
+    };
+  };
+
+  const texts = async () => {
+    if (filter !== "all" && filter !== "texts") return { items: [], more: false };
+    const { data: convs, error: convError } = await supabase
+      .from("conversations")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", contactId)
+      .limit(20);
+    fail(convError);
+    const ids = (convs ?? []).map((c) => c.id as string);
+    if (ids.length === 0) return { items: [], more: false };
+    let q = supabase
+      .from("messages")
+      .select("id, conversation_id, direction, kind, body, status, created_at, sender:profiles(full_name, email)")
+      .eq("tenant_id", tenantId)
+      .in("conversation_id", ids)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+    if (before) q = q.or(olderThan(before));
+    const { data, error } = await q;
+    fail(error);
+    type Row = {
+      id: string;
+      conversation_id: string;
+      direction: "inbound" | "outbound";
+      kind: string;
+      body: string;
+      status: string;
+      created_at: string;
+      sender: { full_name: string | null; email: string } | null;
+    };
+    const rows = (data ?? []) as unknown as Row[];
+    return {
+      items: rows.map((m) => ({
+        source: "text" as const,
+        at: m.created_at,
+        id: m.id,
+        text: {
+          direction: m.direction,
+          kind: m.kind,
+          body: m.body,
+          status: m.status,
+          conversation_id: m.conversation_id,
+          sender: m.sender?.full_name || m.sender?.email || null,
+        },
+      })),
+      more: rows.length === limit,
+    };
+  };
+
+  const followUps = async () => {
+    if (filter !== "all" && filter !== "tasks") return { items: [], more: false };
+    const tasks = opts.tasks ?? (await listTasks(tenantId, { contactId }));
+    const items: TimelineEntry[] = [];
+    for (const t of tasks) {
+      items.push({ source: "task", at: t.created_at, id: t.id, task: t, event: "added" });
+      if (t.done_at) items.push({ source: "task", at: t.done_at, id: t.id, task: t, event: "done" });
+    }
+    return { items: items.filter((e) => isBefore(e, before)), more: false };
+  };
+
+  const sources = await Promise.all([activities(), texts(), followUps()]);
+  return mergeTimeline<TimelineEntry>(sources, limit);
 }
