@@ -107,7 +107,7 @@ export default async function AppointmentPage({ params }: PageProps<"/app/[tenan
               {a.contact?.phone && (
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" size="sm"><a href={`tel:${a.contact.phone}`}><Phone className="size-4" aria-hidden /> {formatPhone(a.contact.phone)}</a></Button>
-                  <Button asChild variant="outline" size="sm"><a href={`sms:${a.contact.phone}`}><MessageSquare className="size-4" aria-hidden /> Text</a></Button>
+                  <Button asChild variant="outline" size="sm"><Link href={`/app/${slug}/conversations?phone=${encodeURIComponent(a.contact.phone)}`}><MessageSquare className="size-4" aria-hidden /> Text</Link></Button>
                 </div>
               )}
               {a.contact?.email && (

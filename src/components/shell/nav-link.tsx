@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NavItem } from "./nav-config";
+import { useNavBadge } from "./workspace-status";
 
 export function hrefFor(basePath: string, segment: string) {
   return segment ? `${basePath}/${segment}` : basePath;
@@ -30,6 +31,7 @@ export function SidebarNavLink({
   onNavigate?: () => void;
 }) {
   const active = useIsActive(basePath, item.segment);
+  const badge = useNavBadge(item.segment);
   const Icon = navIcons[item.icon];
   const link = (
     <Link
@@ -54,6 +56,17 @@ export function SidebarNavLink({
         strokeWidth={1.75}
       />
       {!iconOnly && <span className="truncate">{item.label}</span>}
+      {badge > 0 && (
+        <span
+          className={cn(
+            "rounded-full bg-primary px-1.5 text-caption font-semibold leading-5 text-primary-foreground tabular-nums",
+            iconOnly ? "absolute -top-1 -right-1 min-w-4 px-1 text-[10px] leading-4" : "ml-auto",
+          )}
+        >
+          {badge > 99 ? "99+" : badge}
+          <span className="sr-only"> waiting</span>
+        </span>
+      )}
     </Link>
   );
 
@@ -61,7 +74,7 @@ export function SidebarNavLink({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{item.label}</TooltipContent>
+      <TooltipContent side="right">{item.label}{badge > 0 ? ` (${badge})` : ""}</TooltipContent>
     </Tooltip>
   );
 }

@@ -14,6 +14,14 @@ export const SOURCE_LABELS: Record<ContactSource, string> = {
   other: "Other",
 };
 
+export const CONTACTS_PAGE_SIZE = 50;
+
+/** A 1-based page number from the URL; anything odd is page 1. */
+export function parsePage(value: unknown) {
+  const n = typeof value === "string" && /^\d{1,5}$/.test(value) ? Number(value) : 1;
+  return n >= 1 ? n : 1;
+}
+
 export const STAGE_KINDS = ["open", "won", "lost"] as const;
 export type StageKind = (typeof STAGE_KINDS)[number];
 export const STAGE_KIND_LABELS: Record<StageKind, string> = { open: "Open", won: "Won", lost: "Lost" };

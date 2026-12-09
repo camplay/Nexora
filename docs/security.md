@@ -13,6 +13,7 @@ Every business is a **tenant**. Isolation is enforced twice, so a bug in one lay
   - `app.can_write(tenant, min_role)` also requires the tenant to be `active`, so suspended accounts are read-only.
 - Privileged changes go through `SECURITY DEFINER` functions that check the caller and write `audit_log`: `admin_create_tenant`, `admin_set_tenant_status`, `create_invitation`, `revoke_invitation`, `accept_invitation`, `set_member_role`, `remove_member`, `start_impersonation`, `end_impersonation`, `record_audit_event`. None are callable by `anon`.
 - A business must always keep at least one owner.
+- `notifications` are personal: each person reads and marks read only their own rows (only `read_at` is updatable) and nobody can insert them. They are written by `app.notify` (security definer, triggers only), which sends only to current members at or above the kind's minimum role, skips suspended businesses, and only accepts links inside `/app/<slug>`. Approval notices go only to people allowed to approve that action. `notification_prefs` rows are per person and only their owner can read or change them.
 
 ## Server
 

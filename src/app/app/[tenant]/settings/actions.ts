@@ -11,6 +11,8 @@ import { setTenantAiEnabled } from "@/server/services/ai-admin";
 import { revalidateTenantSites } from "@/server/services/sites";
 import { recordAuditEvent, removeMember, setMemberRole, updateBusinessProfile, updateTenantName } from "@/server/services/tenants";
 import { blanksToNull, businessProfileSchema, inviteSchema } from "@/lib/validation";
+import { NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notifications";
+import { saveMutedKinds } from "@/server/services/notifications";
 
 // The tenant always comes from the URL slug resolved on the server and checked against the
 // caller's membership. Any tenant id in the form body is ignored.
@@ -87,6 +89,19 @@ export async function setAiEnabledAction(_: ActionState, form: FormData): Promis
     await setTenantAiEnabled(ctx.tenant.id, enable);
     revalidatePath(`/app/${ctx.tenant.slug}`, "layout");
     return { ok: true, message: enable ? "AI is on." : "AI is off. Nothing AI-powered will run until an owner turns it back on." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+/** A person's own notification choices. Personal, so it works even while the business is suspended. */
+export async function saveNotificationPrefsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireTenantRole(slugOf(form), "staff");
+    const on = new Set(form.getAll("on").map(String));
+    const muted = NOTIFICATION_KINDS.filter((k): k is NotificationKind => !on.has(k));
+    await saveMutedKinds(ctx.tenant.id, ctx.profile.id, muted);
+    return { ok: true, message: "Saved." };
   } catch (e) {
     return { error: errorMessage(e) };
   }

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandMenu } from "./command-menu";
+import { WorkspaceStatusProvider } from "./workspace-status";
 import { MobileTabBar } from "./mobile-tab-bar";
 import type { NavGroup, NavItem } from "./nav-config";
 import { ShellProvider, useIsDesktop, useShell } from "./shell-context";
@@ -29,13 +30,20 @@ export interface AppShellProps {
  * - Laptop/desktop (lg+): full sidebar, collapsible to the rail (⌘\).
  */
 export function AppShell(props: AppShellProps) {
+  const slug = workspaceSlug(props);
+  const frame = <ShellFrame {...props} />;
   return (
     <ShellProvider>
       <TooltipProvider>
-        <ShellFrame {...props} />
+        {slug ? <WorkspaceStatusProvider slug={slug}>{frame}</WorkspaceStatusProvider> : frame}
       </TooltipProvider>
     </ShellProvider>
   );
+}
+
+/** The business slug for live features (search, counts), or undefined in admin and the design preview. */
+function workspaceSlug({ demo, workspace }: Pick<AppShellProps, "demo" | "workspace">) {
+  return !demo && workspace.basePath.startsWith("/app/") ? workspace.basePath.slice(5) : undefined;
 }
 
 function ShellFrame({ nav, footerNav, mobileTabs, workspace, user, demo, children }: AppShellProps) {
@@ -44,7 +52,7 @@ function ShellFrame({ nav, footerNav, mobileTabs, workspace, user, demo, childre
   const iconOnly = !isDesktop || collapsed;
   const items = [...nav.flatMap((g) => g.items), ...footerNav];
   // Customer search only in a real business workspace (not the admin console or design preview).
-  const searchSlug = !demo && workspace.basePath.startsWith("/app/") ? workspace.basePath.slice(5) : undefined;
+  const searchSlug = workspaceSlug({ demo, workspace });
 
   return (
     <div className="min-h-dvh">
