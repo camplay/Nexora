@@ -1,3 +1,4 @@
+import { recordWebsiteTouch } from "@/server/integrations/marketing-touch";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { publicEnv } from "@/env";
@@ -60,6 +61,7 @@ export async function POST(request: NextRequest) {
     const result = await book(data, hash, hashIp(ip, data.siteId));
     const link = manageUrl(result, token, publicEnv.NEXT_PUBLIC_SITE_URL);
     // Email and texts go out after the visitor has their answer; they never undo a booking.
+    after(() => recordWebsiteTouch({ siteId: data.siteId, kind: "booking", appointmentId: result.appointment_id, touch: data.touch }));
     after(async () => {
       await emailOwnersNewBooking(result, data, publicEnv.NEXT_PUBLIC_SITE_URL);
       await textsForNewBooking(result, data, link);

@@ -1,5 +1,6 @@
 "use client";
 
+import { readStoredTouch } from "@/lib/marketing/touch";
 import { useEffect, useId, useRef, useState } from "react";
 import { UTM_KEYS, type SiteFormResult } from "@/lib/site-form-keys";
 import { loadTurnstile } from "./turnstile";
@@ -73,9 +74,10 @@ export function SiteContactForm({
     if (preview || status === "sending") return;
     const form = new FormData(e.currentTarget);
     const params = new URLSearchParams(window.location.search);
+    const touch = readStoredTouch();
     const utm: Record<string, string> = {};
     for (const k of UTM_KEYS) {
-      const v = params.get(k);
+      const v = params.get(k) ?? (k !== "referrer" ? touch?.[k] : undefined);
       if (v) utm[k] = v.slice(0, 300);
     }
     if (document.referrer && !document.referrer.startsWith(window.location.origin)) utm.referrer = document.referrer.slice(0, 300);
@@ -99,6 +101,7 @@ export function SiteContactForm({
           website: form.get("website"),
           page,
           utm,
+          touch,
           turnstileToken: token,
         }),
       });

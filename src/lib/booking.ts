@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanTouch } from "@/lib/marketing/touch";
 import { normalizePhone } from "@/lib/crm";
 
 // Booking rules shared by the dashboard forms, the website widget and the server. The
@@ -217,6 +218,8 @@ export const siteBookingSchema = z.object({
   address: text(z.string().trim().max(300, "Please shorten the address.").transform((s) => s || null)),
   notes: text(z.string().trim().max(2000, "Please keep notes under 2,000 characters.").transform((s) => s || null)),
   smsOptIn: z.boolean().default(false),
+  /** Where the visitor came from (see lib/marketing/touch.ts). Bad parts are dropped, never refused. */
+  touch: z.unknown().optional().transform(cleanTouch),
   /** Honeypot: hidden from people, filled in by simple bots. */
   website: text(z.string().max(500)),
   turnstileToken: text(z.string().max(4096)),

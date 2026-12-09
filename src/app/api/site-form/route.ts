@@ -1,3 +1,5 @@
+import { cleanTouch } from "@/lib/marketing/touch";
+import { recordWebsiteTouch } from "@/server/integrations/marketing-touch";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { siteFormSchema, type SiteFormResult } from "@/lib/site-form";
 import { FormRejected, hashIp, notifyOwners, saveSubmission, turnstileNeeded, verifyTurnstile } from "@/server/integrations/site-forms";
@@ -47,6 +49,9 @@ export async function POST(request: NextRequest) {
   try {
     const result = await saveSubmission(data, hashIp(ip, data.siteId));
     await notifyOwners(result, data);
+    // Browsers that block storage send no touch; fall back to the tags on the current page.
+    const touch = data.touch ?? cleanTouch({ ...data.utm, referrer_host: URL.parse(data.utm.referrer ?? "")?.hostname, landing_page: data.page });
+    after(() => recordWebsiteTouch({ siteId: data.siteId, kind: "form", contactId: result.contact_id, leadId: result.lead_id, touch }));
     // Off unless the business switched on "Answer new website leads" (AI > Settings).
     after(() => respondToNewLead({ tenantId: result.tenant_id, contactId: result.contact_id, leadId: result.lead_id }));
     return reply({ ok: true });
