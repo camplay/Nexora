@@ -28,7 +28,7 @@ export const TRIGGER_FILTER: Record<Trigger, "source" | "stage" | "service"> = {
 
 export const LEAD_SOURCES = ["manual", "website", "phone", "referral", "import", "other"] as const;
 
-export const STEP_TYPES = ["wait", "text", "task", "tag", "stage"] as const;
+export const STEP_TYPES = ["wait", "text", "task", "tag", "stage", "ai"] as const;
 export type StepType = (typeof STEP_TYPES)[number];
 export const STEP_LABELS: Record<StepType, string> = {
   wait: "Wait",
@@ -36,6 +36,17 @@ export const STEP_LABELS: Record<StepType, string> = {
   task: "Add a follow-up task",
   tag: "Tag the contact",
   stage: "Move the lead to a stage",
+  ai: "Ask AI",
+};
+
+/** What an AI step does. It only suggests; AI settings decide what needs approval. */
+export const AI_TASKS = ["follow_up", "reply", "qualify", "summarize"] as const;
+export type AiTask = (typeof AI_TASKS)[number];
+export const AI_TASK_LABELS: Record<AiTask, { label: string; help: string }> = {
+  follow_up: { label: "Plan the follow-up", help: "Suggests a follow-up task and a message to send, based on the customer's record." },
+  reply: { label: "Write a reply to the customer", help: "Writes a text or reply draft for the customer." },
+  qualify: { label: "Rate the lead", help: "Rates how good the lead is, tags it, and can suggest a stage." },
+  summarize: { label: "Summarize the customer", help: "Adds a short summary note to the customer's timeline." },
 };
 
 const uuid = z.string().regex(/^[0-9a-f-]{36}$/, "Choose a stage.");
@@ -46,6 +57,11 @@ export const stepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("task"), title: z.string().trim().min(1, "Name the task.").max(200), due_days: z.coerce.number().int().min(0).max(365).default(0) }),
   z.object({ type: z.literal("tag"), tag: z.string().trim().min(1, "Enter a tag.").max(40) }),
   z.object({ type: z.literal("stage"), stage_id: uuid }),
+  z.object({
+    type: z.literal("ai"),
+    task: z.enum(AI_TASKS),
+    instructions: z.string().trim().max(300, "Keep instructions under 300 characters.").default(""),
+  }),
 ]);
 export type Step = z.infer<typeof stepSchema>;
 
@@ -191,5 +207,6 @@ export function stepSummary(s: Step) {
     case "task": return "Add a task";
     case "tag": return `Tag "${s.tag}"`;
     case "stage": return STEP_LABELS.stage;
+    case "ai": return `AI: ${AI_TASK_LABELS[s.task].label.toLowerCase()}`;
   }
 }

@@ -39,6 +39,7 @@ const TRIGGERS: Record<string, string> = {
   schedule: "a scheduled check",
   assistant: "an assistant chat",
   weekly_insights: "the weekly insights",
+  automation: "an automation",
 };
 
 export function triggerText(a: Pick<ActionRow, "proposed_by" | "trigger_type">) {
