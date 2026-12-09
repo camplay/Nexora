@@ -12,6 +12,7 @@ import { getBusinessForSite, listDomains, listSites } from "@/server/services/si
 import { canUseSiteBuilder } from "@/server/services/ai";
 import { AiSiteForm } from "./ai-site-form";
 import { CreateSiteForm } from "./forms";
+import { suggestTemplate } from "@/site-engine/templates";
 import { liveUrl, previewUrl, SITE_STATUS } from "./urls";
 
 export const metadata: Metadata = { title: "Websites" };
@@ -30,8 +31,8 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
   const sites = await listSites(ctx.tenant.id);
   const domains = await Promise.all(sites.map((s) => listDomains(s.id)));
   const aiBuilder = editable && canUseSiteBuilder(ctx);
-  const business = aiBuilder ? await getBusinessForSite(ctx.tenant.id) : null;
-  const aiForm = business && (
+  const business = aiBuilder || (editable && sites.length === 0) ? await getBusinessForSite(ctx.tenant.id) : null;
+  const aiForm = aiBuilder && business && (
     <AiSiteForm slug={slug} defaultName={ctx.tenant.name} defaultSlug={sites.length ? `${ctx.tenant.slug}-ai` : ctx.tenant.slug} serviceArea={(business.service_area ?? []).join(", ")} />
   );
 
@@ -88,11 +89,11 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
         {editable && sites.length === 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Create your website</CardTitle>
-              <CardDescription>Pick a name and colors. You can change everything later.</CardDescription>
+              <CardTitle>{aiForm ? "Or start from a ready-made layout" : "Create your website"}</CardTitle>
+              <CardDescription>Pick your kind of business and we&apos;ll set up the pages for you. You can change everything later.</CardDescription>
             </CardHeader>
             <CardContent>
-              <CreateSiteForm slug={slug} defaultName={ctx.tenant.name} defaultSlug={ctx.tenant.slug} />
+              <CreateSiteForm slug={slug} defaultName={ctx.tenant.name} defaultSlug={ctx.tenant.slug} suggested={suggestTemplate(business?.industry)} />
             </CardContent>
           </Card>
         )}

@@ -12,8 +12,10 @@ import { canPublish, editAccess } from "@/lib/site-editing";
 import { getSite, listDomains, listPages, type DomainDetail } from "@/server/services/sites";
 import { vercelDomainsConfigured } from "@/server/services/vercel-domains";
 import { parseSettings } from "@/site-engine/settings";
-import { parseTheme } from "@/site-engine/theme";
-import { AddDomainForm, AddPageForm, DesignForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
+import { FONT_CHOICES, parseTheme } from "@/site-engine/theme";
+import { siteReadiness } from "@/site-engine/readiness";
+import { ReadinessCard } from "../readiness-card";
+import { AddDomainForm, AddPageForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
 import { liveUrl, previewUrl, SITE_STATUS } from "../urls";
 
 export const metadata: Metadata = { title: "Website" };
@@ -32,6 +34,8 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
   const designChanged = JSON.stringify(site.theme) !== JSON.stringify(site.published_theme) || JSON.stringify(site.settings) !== JSON.stringify(site.published_settings);
   const pending = pages.filter((p) => p.hasUnpublishedChanges).length;
   const live = liveUrl(site, domains);
+  const theme = parseTheme(site.theme);
+  const firstPage = pages.find((p) => p.path === "") ?? pages[0];
 
   return (
     <PageContainer>
@@ -47,6 +51,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <>
             <Button asChild variant="outline"><Link href={`/app/${slug}/websites`}>All websites</Link></Button>
             <Button asChild variant="outline"><a href={previewUrl(site.id)} target="_blank" rel="noreferrer">Preview draft</a></Button>
+            {firstPage && access !== "none" && <Button asChild><Link href={`/app/${slug}/websites/${site.id}/pages/${firstPage.id}`}>Edit pages</Link></Button>}
           </>
         }
       />
@@ -58,6 +63,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
         </ul>
       </nav>
       <div className="grid grid-cols-1 gap-6">
+        {structure && editable && <ReadinessCard base={`/app/${slug}/websites/${site.id}`} items={siteReadiness({ status: site.status, theme, settings: parseSettings(site.settings) }, pages)} />}
         <Card id="publish" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Publish</CardTitle>
@@ -76,13 +82,13 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
           <CardHeader>
             <CardTitle>Pages</CardTitle>
             <CardDescription>
-              {structure ? "The order here is the order in your site menu." : "Open a page to change its words and photos. Nexora manages the page list and layout of this website."}
+              {structure ? "Open a page to edit it with a live preview. The order here is the order in your site menu." : "Open a page to change its words and photos. Nexora manages the page list and layout of this website."}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
             <Table stack>
               <TableHeader>
-                <TableRow><TableHead>Page</TableHead><TableHead>Address</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
+                <TableRow><TableHead>Page</TableHead><TableHead>Web address</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {pages.map((p, i) => (
@@ -90,7 +96,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
                     <TableCell><Link href={`/app/${slug}/websites/${site.id}/pages/${p.id}`} className="font-medium hover:underline">{p.title}</Link></TableCell>
                     <TableCell className="text-muted-foreground">/{p.path}</TableCell>
                     <TableCell>
-                      {!p.published_version_id ? <StatusBadge>Never published</StatusBadge> : p.hasUnpublishedChanges ? <StatusBadge tone="warning">Unpublished changes</StatusBadge> : <StatusBadge tone="success">Published</StatusBadge>}
+                      {!p.published_version_id ? <StatusBadge>Not live yet</StatusBadge> : p.hasUnpublishedChanges ? <StatusBadge tone="warning">Changes not live yet</StatusBadge> : <StatusBadge tone="success">Live</StatusBadge>}
                       {!p.show_in_nav && <span className="ml-2 text-caption text-muted-foreground">Not in menu</span>}
                     </TableCell>
                     <TableCell>
@@ -107,9 +113,15 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
         <Card id="design" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Design</CardTitle>
-            <CardDescription>{structure ? "Colors, fonts and logo for the whole site." : "Colors, fonts and logo for the whole site. Managed by Nexora on this website."}</CardDescription>
+            <CardDescription>{structure ? "Colors, fonts and logo for the whole site. Change them next to a live preview." : "Colors, fonts and logo for the whole site. Managed by Nexora on this website."}</CardDescription>
           </CardHeader>
-          <CardContent><DesignForm slug={slug} siteId={site.id} theme={parseTheme(site.theme)} editable={structure} /></CardContent>
+          <CardContent className="flex flex-wrap items-center gap-4">
+            <span className="flex h-10 w-40 overflow-hidden rounded-md border" aria-hidden>
+              {Object.values(theme.colors).map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
+            </span>
+            <span className="text-label text-muted-foreground">{FONT_CHOICES[theme.fonts.heading]} and {FONT_CHOICES[theme.fonts.body]}</span>
+            {structure && firstPage && <Button asChild variant="outline"><Link href={`/app/${slug}/websites/${site.id}/pages/${firstPage.id}?tab=design`}>Change design</Link></Button>}
+          </CardContent>
         </Card>
 
         <Card id="settings" className="scroll-mt-20">

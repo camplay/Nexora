@@ -49,10 +49,10 @@ export async function createSiteAction(_: ActionState, form: FormData): Promise<
   try {
     const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
     const parsed = z
-      .object({ name: z.string().trim().min(1, "Enter a name.").max(120), siteSlug: slugSchema, palette: z.string().max(40) })
-      .safeParse({ name: form.get("name"), siteSlug: form.get("siteSlug"), palette: form.get("palette") });
+      .object({ name: z.string().trim().min(1, "Enter a name.").max(120), siteSlug: slugSchema, template: z.string().max(40) })
+      .safeParse({ name: form.get("name"), siteSlug: form.get("siteSlug"), template: form.get("template") ?? "" });
     if (!parsed.success) return fieldErrors(parsed.error);
-    const siteId = await sites.createSite(ctx.tenant.id, { name: parsed.data.name, slug: parsed.data.siteSlug, palette: parsed.data.palette });
+    const siteId = await sites.createSite(ctx.tenant.id, { name: parsed.data.name, slug: parsed.data.siteSlug, template: parsed.data.template });
     await auditIfImpersonating(ctx, "site.created", "site", siteId);
     target = `${base(ctx)}/${siteId}`;
   } catch (e) {
@@ -217,7 +217,7 @@ export async function savePageSectionsAction(_: ActionState, form: FormData): Pr
       return { error: "The page content couldn't be read. Reload and try again." };
     }
     const parsed = parseSections(raw);
-    if (!parsed.ok) return { error: parsed.index >= 0 ? `Block ${parsed.index + 1}: ${parsed.error}` : parsed.error };
+    if (!parsed.ok) return { error: parsed.index >= 0 ? `Section ${parsed.index + 1}: ${parsed.error}` : parsed.error };
     if (access !== "full") {
       const page = await sites.getPage(site.id, pageId);
       if (!page) return { error: "That page wasn't found." };

@@ -14,6 +14,11 @@ const appHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
 ];
+/** The editor's live preview: framed only by the app's own pages. */
+const frameHeaders = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+];
 const appPaths = ["/admin", "/admin/:path*", "/app/:path*", "/sign-in", "/invite/:path*", "/preview/:path*", "/auth/:path*", "/continue", "/no-access", "/mfa"];
 
 const nextConfig: NextConfig = {
@@ -25,7 +30,7 @@ const nextConfig: NextConfig = {
   htmlLimitedBots: /.*/,
   partialPrefetching: true,
   async headers() {
-    return [{ source: "/:path*", headers: baseHeaders }, ...appPaths.map((source) => ({ source, headers: appHeaders }))];
+    return [{ source: "/:path*", headers: baseHeaders }, ...appPaths.map((source) => ({ source, headers: appHeaders })), { source: "/editor-frame/:path*", headers: frameHeaders }];
   },
   turbopack: {
     rules: {

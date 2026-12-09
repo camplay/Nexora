@@ -18,7 +18,7 @@ const imageItem = z.object({ src: image(), alt: text(200) });
 
 export const SECTIONS = {
   hero: {
-    label: "Hero",
+    label: "Top banner",
     description: "The big opening banner with your headline and main buttons.",
     variants: { centered: "Centered", split: "Text and photo side by side", photo: "Full-width photo behind text" },
     schema: z.object({
@@ -238,7 +238,7 @@ export const SECTIONS = {
     ],
   },
   cta: {
-    label: "Call to action",
+    label: "Call-to-action banner",
     description: "A bold band asking visitors to call, book or get a quote.",
     variants: { band: "Colored band", card: "Card" },
     schema: z.object({
@@ -337,9 +337,9 @@ export type ParsedSection = { [T in SectionType]: { id: string; type: T; hidden:
 /** Validates one stored section. Unknown types and invalid data return an error message. */
 export function parseSection(raw: unknown): { ok: true; section: ParsedSection } | { ok: false; error: string } {
   const base = sectionSchema.safeParse(raw);
-  if (!base.success) return { ok: false, error: "This block is damaged." };
+  if (!base.success) return { ok: false, error: "This section is damaged." };
   const { id, type, hidden, data } = base.data;
-  if (!isSectionType(type)) return { ok: false, error: `Unknown block type "${type}".` };
+  if (!isSectionType(type)) return { ok: false, error: `Unknown section type "${type}".` };
   const parsed = SECTIONS[type].schema.safeParse(data);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -350,14 +350,14 @@ export function parseSection(raw: unknown): { ok: true; section: ParsedSection }
 
 /** Validates a whole page's sections; returns the cleaned list or the first problem. */
 export function parseSections(raw: unknown): { ok: true; sections: ParsedSection[] } | { ok: false; error: string; index: number } {
-  if (!Array.isArray(raw)) return { ok: false, error: "Page content must be a list of blocks.", index: -1 };
-  if (raw.length > 40) return { ok: false, error: "A page can have at most 40 blocks.", index: -1 };
+  if (!Array.isArray(raw)) return { ok: false, error: "Page content must be a list of sections.", index: -1 };
+  if (raw.length > 40) return { ok: false, error: "A page can have at most 40 sections.", index: -1 };
   const out: ParsedSection[] = [];
   const ids = new Set<string>();
   for (const [i, item] of raw.entries()) {
     const r = parseSection(item);
     if (!r.ok) return { ok: false, error: r.error, index: i };
-    if (ids.has(r.section.id)) return { ok: false, error: "Two blocks share an id.", index: i };
+    if (ids.has(r.section.id)) return { ok: false, error: "Two sections share an id.", index: i };
     ids.add(r.section.id);
     out.push(r.section);
   }

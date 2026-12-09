@@ -8,6 +8,7 @@ import { newSection, type StoredSection } from "@/site-engine/registry";
 import { parseSettings, type PageSeo, type SiteSettings } from "@/site-engine/settings";
 import { PALETTES, parseTheme, type SiteTheme } from "@/site-engine/theme";
 import type { Business } from "@/site-engine/types";
+import { templatePages, TEMPLATES } from "@/site-engine/templates";
 
 /**
  * Website data for the dashboard. Every query runs as the signed-in user, so RLS limits it
@@ -116,46 +117,12 @@ export async function getBusinessForSite(tenantId: string): Promise<Business> {
 }
 
 /** Starter pages built only from the business's own details; everything else is left for the owner to fill in. */
-function starterPages(business: Business) {
-  const phoneHref = business.phone ? `tel:${business.phone.replace(/[^\d+]/g, "")}` : "";
-  const contactLink = { label: "Contact us", href: "/contact" };
-  const primary = phoneHref ? { label: `Call ${business.phone}`, href: phoneHref } : contactLink;
-  const place = [business.city, business.region].filter(Boolean).join(", ");
-  return [
-    {
-      path: "",
-      title: "Home",
-      position: 0,
-      sections: [
-        newSection("hero", {
-          variant: "centered",
-          eyebrow: place ? `Serving ${place}` : "",
-          heading: business.name,
-          subheading: "",
-          primary,
-          secondary: phoneHref ? contactLink : { label: "", href: "" },
-        }),
-        newSection("services", { heading: "Our services" }),
-        newSection("features", { heading: `Why choose ${business.name}` }),
-        newSection("testimonials", { heading: "What our customers say" }),
-        newSection("serviceArea", { heading: "Areas we serve" }),
-        newSection("cta", { heading: "Ready to get started?", primary }),
-      ],
-    },
-    {
-      path: "contact",
-      title: "Contact",
-      position: 10,
-      sections: [newSection("contact", { heading: "Get in touch" })],
-    },
-  ];
-}
-
-export async function createSite(tenantId: string, input: { name: string; slug: string; palette: string }) {
+export async function createSite(tenantId: string, input: { name: string; slug: string; template: string; palette?: string }) {
   const supabase = await createUserClient();
-  const palette = PALETTES.find((p) => p.key === input.palette) ?? PALETTES[0];
+  const template = TEMPLATES.find((t) => t.key === input.template);
+  const palette = PALETTES.find((p) => p.key === (input.palette || template?.palette)) ?? PALETTES[0];
   const business = await getBusinessForSite(tenantId);
-  const theme = parseTheme({ colors: palette.colors });
+  const theme = parseTheme({ colors: palette.colors, fonts: template?.fonts });
   const settings = parseSettings({
     headerCta: business.phone ? { label: "Call now", href: `tel:${business.phone.replace(/[^\d+]/g, "")}` } : { label: "Contact us", href: "/contact" },
   });
@@ -168,7 +135,7 @@ export async function createSite(tenantId: string, input: { name: string; slug: 
   const siteId = (data as { id: string }).id;
   const { error: pagesError } = await supabase
     .from("pages")
-    .insert(starterPages(business).map((p) => ({ ...p, tenant_id: tenantId, site_id: siteId })));
+    .insert(templatePages(input.template, business).map((p) => ({ ...p, tenant_id: tenantId, site_id: siteId })));
   fail(pagesError);
   return siteId;
 }

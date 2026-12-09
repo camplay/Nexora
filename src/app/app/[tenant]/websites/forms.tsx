@@ -6,7 +6,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
-import { FONT_CHOICES, PALETTES, type SiteTheme } from "@/site-engine/theme";
+import { PALETTES } from "@/site-engine/theme";
+import { BLANK_TEMPLATE, TEMPLATES } from "@/site-engine/templates";
 import type { SiteSettings, PageSeo } from "@/site-engine/settings";
 import { ImageFormField } from "./image-picker";
 import { SuggestSeoButton, type SeoFill } from "./ai-tools";
@@ -20,7 +21,6 @@ import {
   publishSiteAction,
   removeDomainAction,
   restoreVersionAction,
-  saveDesignAction,
   savePageDetailsAction,
   saveSiteSettingsAction,
   setPrimaryDomainAction,
@@ -73,105 +73,58 @@ export function ActionButton({
   );
 }
 
-export function CreateSiteForm({ slug, defaultName, defaultSlug }: { slug: string; defaultName: string; defaultSlug: string }) {
+export function CreateSiteForm({ slug, defaultName, defaultSlug, suggested }: { slug: string; defaultName: string; defaultSlug: string; /** Template that matches the business's industry. */ suggested?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(createSiteAction, {});
+  const [template, setTemplate] = useState(suggested ?? TEMPLATES[0].key);
   const fe = state.fieldErrors ?? {};
-  return (
-    <form action={action} className="grid gap-5" noValidate>
-      <Hidden values={{ slug }} />
-      <div className="grid gap-5 md:grid-cols-3">
-        <Field label="Website name" htmlFor="site-name" error={fe.name}>
-          <Input id="site-name" name="name" defaultValue={defaultName} required />
-        </Field>
-        <Field label="Preview address" htmlFor="site-slug" error={fe.siteSlug} hint="Used in the free preview link until a domain is connected.">
-          <Input id="site-slug" name="siteSlug" defaultValue={defaultSlug} required />
-        </Field>
-        <Field label="Starting colors" htmlFor="palette">
-          <select id="palette" name="palette" className={selectClass} defaultValue={PALETTES[0].key}>
-            {PALETTES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </select>
-        </Field>
-      </div>
-      <p className="text-label text-muted-foreground">
-        You&apos;ll start with a Home and a Contact page filled in from your business details. Nothing is public until you publish.
-      </p>
-      <FormMessage state={state} />
-      <div><SubmitButton pendingText="Creating…">Create website</SubmitButton></div>
-    </form>
-  );
-}
-
-function ColorField({ name, label, value }: { name: string; label: string; value: string }) {
-  const [v, setV] = useState(value);
-  const id = `color-${name}`;
-  return (
-    <Field label={label} htmlFor={id}>
-      <div className="flex items-center gap-2">
-        <input type="color" aria-label={`${label} picker`} value={/^#[0-9a-f]{6}$/i.test(v) ? v : "#000000"} onChange={(e) => setV(e.target.value)} className="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
-        <Input id={id} name={`color_${name}`} value={v} onChange={(e) => setV(e.target.value)} maxLength={7} className="font-mono" />
-      </div>
-    </Field>
-  );
-}
-
-export function DesignForm({ slug, siteId, theme, editable }: { slug: string; siteId: string; theme: SiteTheme; editable: boolean }) {
-  const [state, action] = useActionState<ActionState, FormData>(saveDesignAction, {});
-  const [key, setKey] = useState(0);
-  const [colors, setColors] = useState(theme.colors);
-  const colorLabels: [keyof SiteTheme["colors"], string][] = [
-    ["primary", "Main color (buttons, links)"],
-    ["accent", "Accent"],
-    ["background", "Page background"],
-    ["surface", "Soft background (alternate sections)"],
-    ["text", "Text"],
-    ["dark", "Dark sections and footer"],
-  ];
+  const choices = [...TEMPLATES.map((t) => ({ key: t.key, label: t.label, description: t.description, colors: PALETTES.find((p) => p.key === t.palette)?.colors })), { key: BLANK_TEMPLATE, label: "Start simple", description: "Just a Home and a Contact page. Add the rest yourself.", colors: undefined }];
   return (
     <form action={action} className="grid gap-6" noValidate>
-      <Hidden values={{ slug, siteId }} />
-      <fieldset disabled={!editable} className="grid gap-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Apply a starter palette" htmlFor="palette-pick" className="min-w-64">
-            <select id="palette-pick" className={selectClass} defaultValue="" onChange={(e) => {
-              const p = PALETTES.find((x) => x.key === e.target.value);
-              if (p) { setColors(p.colors); setKey((k) => k + 1); }
-            }}>
-              <option value="" disabled>Choose…</option>
-              {PALETTES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
-          </Field>
+      <Hidden values={{ slug, template }} />
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-label font-medium">What kind of business is it?</legend>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {choices.map((c) => (
+            <label
+              key={c.key}
+              className="relative grid cursor-pointer content-start gap-2 rounded-lg border bg-card p-3 transition-colors hover:border-info has-[:checked]:border-info has-[:checked]:ring-1 has-[:checked]:ring-info has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
+            >
+              <input type="radio" name="template-choice" value={c.key} checked={template === c.key} onChange={() => setTemplate(c.key)} className="sr-only" />
+              <span className="flex h-6 overflow-hidden rounded border" aria-hidden>
+                {c.colors ? (
+                  <>
+                    <span className="flex-[3]" style={{ background: c.colors.primary }} />
+                    <span className="flex-[2]" style={{ background: c.colors.accent }} />
+                    <span className="flex-[2]" style={{ background: c.colors.surface }} />
+                    <span className="flex-[2]" style={{ background: c.colors.dark }} />
+                  </>
+                ) : <span className="flex-1 bg-muted" />}
+              </span>
+              <span className="font-medium">{c.label}</span>
+              <span className="text-caption text-muted-foreground">{c.description}</span>
+            </label>
+          ))}
         </div>
-        <div key={key} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {colorLabels.map(([k, label]) => <ColorField key={k} name={k} label={label} value={colors[k]} />)}
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Heading font" htmlFor="font_heading">
-            <select id="font_heading" name="font_heading" className={selectClass} defaultValue={theme.fonts.heading}>
-              {Object.entries(FONT_CHOICES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </Field>
-          <Field label="Body font" htmlFor="font_body">
-            <select id="font_body" name="font_body" className={selectClass} defaultValue={theme.fonts.body}>
-              {Object.entries(FONT_CHOICES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </Field>
-          <Field label="Corner style" htmlFor="radius">
-            <select id="radius" name="radius" className={selectClass} defaultValue={theme.radius}>
-              <option value="none">Square</option><option value="small">Slightly rounded</option><option value="medium">Rounded</option><option value="large">Very rounded</option>
-            </select>
-          </Field>
-          <Field label="Buttons" htmlFor="buttonStyle">
-            <select id="buttonStyle" name="buttonStyle" className={selectClass} defaultValue={theme.buttonStyle}>
-              <option value="solid">Solid</option><option value="pill">Pill</option><option value="outline">Outline</option>
-            </select>
-          </Field>
-        </div>
-        <Field label="Logo" htmlFor="logoUrl" hint="Upload your logo or paste a full https:// link. Leave empty to show your business name.">
-          <ImageFormField id="logoUrl" name="logoUrl" defaultValue={theme.logoUrl} slug={slug} disabled={!editable} />
-        </Field>
+        <p className="text-caption text-muted-foreground">
+          {template === BLANK_TEMPLATE
+            ? "You'll start with a Home and a Contact page filled in from your business details."
+            : "You'll start with Home, Services, About and Contact pages, filled in from your business details with starter text to change. Colors and fonts can be changed any time."}
+        </p>
       </fieldset>
+      <Field label="Website name" htmlFor="site-name" error={fe.name} className="max-w-md">
+        <Input id="site-name" name="name" defaultValue={defaultName} required />
+      </Field>
+      <details className="max-w-md rounded-md border" open={Boolean(fe.siteSlug)}>
+        <summary className="flex min-h-10 cursor-pointer list-none items-center px-3 text-label font-medium [&::-webkit-details-marker]:hidden">Free web address</summary>
+        <div className="border-t p-3">
+          <Field label="Address on Nexora" htmlFor="site-slug" error={fe.siteSlug} hint="Your site lives at nexora…/sites/this-name until you connect your own domain.">
+            <Input id="site-slug" name="siteSlug" defaultValue={defaultSlug} required />
+          </Field>
+        </div>
+      </details>
+      <p className="text-label text-muted-foreground">Nothing is public until you publish.</p>
       <FormMessage state={state} />
-      {editable && <div><SubmitButton pendingText="Saving…">Save design</SubmitButton></div>}
+      <div><SubmitButton pendingText="Creating your website…">Create website</SubmitButton></div>
     </form>
   );
 }
@@ -458,8 +411,8 @@ export function SiteEditingControl({ slug, siteId, editing }: { slug: string; si
     <div className="grid gap-3">
       <p className="text-body">
         {locked
-          ? "Locked: the business can change the words, photos, links and SEO on each page, then publish. Pages, block order, layouts and design are yours."
-          : "Unlocked: owners and admins can change everything, including pages, blocks and design. Staff can always change words and photos only."}
+          ? "Locked: the business can change the words, photos, links and SEO on each page, then publish. Pages, section order, layouts and design are yours."
+          : "Unlocked: owners and admins can change everything, including pages, sections and design. Staff can always change words and photos only."}
       </p>
       <div>
         <ActionButton
