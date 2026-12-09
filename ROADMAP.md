@@ -1,0 +1,65 @@
+# Nexora roadmap: Command Center 1.0 and platform improvements
+
+Checklist key: `[x]` done and tested · `[~]` partly done · `[!]` blocked · `[ ]` not started.
+"Untested" is written out where something was built but not exercised against a real service.
+
+Background: [audit](docs/AUDIT.md) · [architecture](docs/ARCHITECTURE.md) ·
+[performance](docs/PERFORMANCE.md) · [AI Command Center](docs/AI_COMMAND_CENTER.md)
+
+## Already shipped (PRs 1 to 24)
+
+- [x] Foundation: auth, tenants, roles, invites, RLS, admin console, impersonation, admin MFA
+- [x] Website engine, live editor, templates, media, automatic domains (real custom domain untested)
+- [x] CRM: contacts, leads pipeline, notes, tasks; website form to lead
+- [x] Booking: services, hours, widget, customer manage link
+- [~] Texting: built, runs in test mode (untested with a real Twilio number)
+- [x] Automations with pg_cron runner, Ask AI step
+- [x] Analytics (visits, trends), demo business, AI gateway + credits, actions + approvals, assistant, insights (live AI untested: no API key yet)
+- [!] Billing (Stripe), Twilio number, Resend email: wait on the LLC
+
+## Milestone 1: performance, live dashboard, design consistency, navigation, loading and error states
+
+Goal: every real business gets a useful home screen from its own data, screens feel instant, and shared UI looks the same everywhere.
+
+- [ ] Live Overview for real businesses (today, needs attention, last 30 days, pipeline, recent activity, get set up), each part streamed separately
+- [ ] Remove the static sample dashboard and the Recharts dependency
+- [ ] Instant loading skeletons for every dashboard and admin screen (`loading.tsx`)
+- [ ] "Not found" inside the app shell for missing records
+- [ ] ⌘K finds customers by name, phone or email and offers quick "new" actions
+- [ ] Shared `SegmentedLinks` (period pickers) and `SectionTabs` (sub-navigation) used everywhere
+- [ ] Tenant lookup: one query instead of two, run alongside the profile read
+- [ ] Public websites no longer load zod; website screens load supabase-js only when uploading
+- [ ] Performance budgets written down and measured before/after
+
+Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Overview shows only real numbers; tenant isolation suite passes; a viewer sees no AI queue.
+
+## Milestone 2: unified customer experience, connected workflows, notifications, onboarding
+
+- [ ] Contact page timeline merges notes, form messages, texts, appointments, tasks and AI actions (one service, paginated)
+- [ ] Contacts list: server-side pagination and filters (source, tag, has open lead)
+- [ ] Cross-links: from a lead or appointment to the conversation and back; "text this customer" everywhere a phone shows
+- [ ] In-app notifications (new lead, new text, booking, approval waiting, automation failing): one `notifications` table, per-user read state, bell in the top bar, per-person preferences
+- [ ] Sidebar counts (unread texts, approvals) refreshed on navigation
+- [ ] Self-serve onboarding part 1 (signup + set-up wizard), only after Cameron approves the onboarding plan
+
+## Milestone 3: AI Command Center interface and engine
+
+- [ ] Command Center home merges Overview and AI home (briefing, recommendations, approvals, recent AI activity)
+- [ ] Ask Nexora launcher on every screen, aware of the current record
+- [ ] Read-tool registry (typed, RLS-scoped service calls; no free-form SQL)
+- [ ] New write actions through the existing `ai_actions` registry (book appointment, draft automation), each behind tests before `available = true`
+- [ ] Approval cards inline where the record lives (contact, lead, conversation)
+
+## Milestone 4: proactive AI, background execution, business intelligence, usage enforcement
+
+- [ ] Rules-based signals (uncontacted lead, unread text, missed appointment, failing automation, metric swing), de-duplicated and capped
+- [ ] Morning briefing (background, credits-funded, off until an owner turns it on)
+- [ ] Credit estimate shown before every paid AI request; clear out-of-credit states
+
+## Milestone 5: industry templates, integrations, subscription readiness, hardening
+
+- [ ] Industry profiles: terminology, default stages, services, appointment types, automations, AI instructions
+- [ ] Custom fields on contacts and leads
+- [ ] Google Business Profile / Search Console (needs a Google Cloud app)
+- [ ] Stripe plans and credit packs (needs the LLC)
+- [ ] Rate-limit and webhook review, load test, Supabase Pro items (leaked-password protection)
