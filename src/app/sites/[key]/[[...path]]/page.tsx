@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { loadPublicPage, loadPublicSite, pathFromSegments } from "@/site-engine/data";
 import { SitePageView } from "@/site-engine/render";
+import { ViewBeacon } from "@/site-engine/view-beacon";
 import { buildMetadata } from "@/site-engine/seo";
 
 /**
@@ -27,7 +28,12 @@ export async function generateMetadata({ params }: PageProps<"/sites/[key]/[[...
 async function SitePage({ params }: { params: PageProps<"/sites/[key]/[[...path]]">["params"] }) {
   const found = await load(params);
   if (!found) notFound();
-  return <SitePageView site={found.site} page={found.page} />;
+  return (
+    <>
+      <SitePageView site={found.site} page={found.page} />
+      <ViewBeacon siteId={found.site.id} path={found.page.path} />
+    </>
+  );
 }
 
 export default function Page({ params }: PageProps<"/sites/[key]/[[...path]]">) {

@@ -14,7 +14,7 @@ export async function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
   // The website contact form and booking widget call the app's own endpoints from every client domain.
   const p = request.nextUrl.pathname;
-  if (p === "/api/site-form" || p === "/api/booking" || p.startsWith("/api/booking/")) return NextResponse.next();
+  if (p === "/api/site-form" || p === "/api/site-view" || p === "/api/booking" || p.startsWith("/api/booking/")) return NextResponse.next();
   if (host && !isPlatformHost(host)) {
     const url = request.nextUrl.clone();
     url.pathname = `/sites/${host}${request.nextUrl.pathname === "/" ? "" : request.nextUrl.pathname}`;
