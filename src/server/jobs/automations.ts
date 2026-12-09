@@ -2,6 +2,7 @@ import "server-only";
 import { createServiceRoleClient } from "@/server/db/admin";
 import { sendSms } from "@/server/integrations/twilio";
 import { renderTemplate, stepSchema, type Step, type Trigger } from "@/lib/automations";
+import { runAutomationAiStep } from "./automation-ai-step";
 
 /**
  * Works through automation runs that are due (Phase 7). Called every minute by Supabase
@@ -98,6 +99,12 @@ async function runOne(r: Claimed, progress: (run: string, step: number, status: 
         const sent = await sendSms({ tenantId: r.tenant_id, to: r.contact_phone, body: t.text, kind: "automation", appointmentId: r.appointment_id });
         result = sent.status === "blocked" ? `not sent: ${sent.reason}` : sent.status;
       }
+    } else if (step.type === "ai") {
+      // Never throws; a retry of this step is refused as a duplicate, so it can't charge twice.
+      result = await runAutomationAiStep({
+        runId: r.run_id, stepIndex: i, tenantId: r.tenant_id, contactId: r.contact_id, leadId: r.lead_id,
+        trigger: r.trigger, task: step.task, instructions: step.instructions,
+      });
     } else {
       const rendered = step.type === "task" ? { ...step, title: lenient(step.title, ctx) } : step;
       const { data, error } = await supabase.rpc("automation_apply", { p_run: r.run_id, p_step: rendered });

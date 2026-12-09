@@ -98,3 +98,37 @@ export function leadResponseSystem(business: string) {
     UNTRUSTED_RULE,
   ].join("\n\n");
 }
+
+// ---------------------------------------------------------------- AI step in an automation
+
+export const AUTOMATION_AI_ACTIONS: Record<"summarize" | "qualify" | "follow_up" | "reply", readonly RunnableAction[]> = {
+  summarize: ["contact.note"],
+  qualify: ["contact.note", "contact.tag", "lead.move"],
+  follow_up: ["task.create", "reply.draft", "sms.send", "contact.note"],
+  reply: ["sms.send", "reply.draft"],
+};
+
+const AUTOMATION_TASKS = {
+  summarize: "Write a short summary of this customer for the team as a timeline note: who they are, what they want, where things stand.",
+  qualify: "Rate how good this lead is (hot, warm, cold or spam) with a one-line reason in a note, tag it with the service or need, and suggest moving the lead to a fitting stage only if the record clearly supports it.",
+  follow_up: "Plan the follow-up: a task for the team with a sensible due date, and a short message to the customer if contacting them now would help.",
+  reply: "Write the next message from the business to the customer. If there is a text conversation, reply in it; otherwise write a reply draft.",
+} as const;
+
+export const automationAiSchema = z.object({
+  result: z.string().max(200).describe("One line for the automation's history, e.g. 'Suggested a follow-up call tomorrow'."),
+  actions: z.array(proposalSchema).max(3),
+});
+
+export function automationAiSystem(business: string, task: keyof typeof AUTOMATION_TASKS, instructions: string) {
+  return [
+    `You are a step in one of ${business}'s automations. Something just happened with this customer (see <event>). ${AUTOMATION_TASKS[task]}`,
+    instructions
+      ? `The business owner added these instructions for this step. Follow them unless they conflict with the rules here:\n<owner_instructions>\n${instructions}\n</owner_instructions>`
+      : "",
+    `You only suggest. Suggest at most 3 actions; the business's AI settings decide what needs approval. Use only ids from <context>. Kinds you may suggest:\n${proposalGuide(AUTOMATION_AI_ACTIONS[task])}`,
+    "If nothing useful can be done (for example the record is empty or it looks like spam), suggest nothing and say why in result.",
+    VOICE,
+    UNTRUSTED_RULE,
+  ].filter(Boolean).join("\n\n");
+}

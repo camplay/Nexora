@@ -29,6 +29,7 @@ export const FEATURES = {
   lead_response: { label: "New lead response", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "lead_response@1", minRole: "staff", typicalCredits: 3 },
   insights: { label: "Business insights", tier: "standard", maxOutputTokens: 2000, timeoutSeconds: 50, promptVersion: "insights@1", minRole: "admin", typicalCredits: 5 },
   report: { label: "Business report", tier: "standard", maxOutputTokens: 4000, timeoutSeconds: 55, promptVersion: "report@1", minRole: "admin", typicalCredits: 10 },
+  automation_ai: { label: "AI step in automations", tier: "fast", maxOutputTokens: 1200, timeoutSeconds: 25, promptVersion: "automation_ai@1", minRole: "staff", typicalCredits: 0.5 },
   ops_plan: { label: "Plan my day", tier: "fast", maxOutputTokens: 1500, timeoutSeconds: 30, promptVersion: "ops_plan@1", minRole: "staff", typicalCredits: 1 },
 } as const satisfies Record<string, FeatureDef>;
 

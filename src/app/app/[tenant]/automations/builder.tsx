@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
 import {
-  LEAD_SOURCES, STEP_LABELS, STEP_TYPES, TRIGGER_FILTER, TRIGGER_LABELS, TRIGGERS, WAIT_CHOICES, waitLabel,
+  AI_TASK_LABELS, AI_TASKS, LEAD_SOURCES, STEP_LABELS, STEP_TYPES, TRIGGER_FILTER, TRIGGER_LABELS, TRIGGERS, WAIT_CHOICES, waitLabel,
   type AutomationInput, type Step, type StepType, type Trigger,
 } from "@/lib/automations";
 import { addRecipeAction, deleteAutomationAction, saveAutomationAction, setEnabledAction, stopRunAction } from "./actions";
@@ -29,6 +29,7 @@ function newStep(type: StepType, stages: Options["stages"]): Step {
     case "task": return { type, title: "Follow up with {first_name}", due_days: 0 };
     case "tag": return { type, tag: "" };
     case "stage": return { type, stage_id: stages[0]?.id ?? "" };
+    case "ai": return { type, task: "follow_up", instructions: "" };
   }
 }
 
@@ -214,6 +215,26 @@ function StepFields({ step, index, options, onChange }: { step: Step; index: num
           <select id={`${id}-stage`} className={selectClass} value={step.stage_id} onChange={(e) => onChange({ ...step, stage_id: e.target.value })}>
             {options.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+        </div>
+      );
+    case "ai":
+      return (
+        <div className="grid gap-4">
+          <div className="grid max-w-md gap-1.5">
+            <Label htmlFor={`${id}-ai`}>What AI should do</Label>
+            <select id={`${id}-ai`} className={selectClass} value={step.task} onChange={(e) => onChange({ ...step, task: e.target.value as typeof step.task })}>
+              {AI_TASKS.map((t) => <option key={t} value={t}>{AI_TASK_LABELS[t].label}</option>)}
+            </select>
+            <span className="text-caption text-muted-foreground">{AI_TASK_LABELS[step.task].help}</span>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-instr`}>Extra instructions (optional)</Label>
+            <Textarea id={`${id}-instr`} rows={2} maxLength={300} value={step.instructions} placeholder="Mention our free estimate. Keep it short."
+              onChange={(e) => onChange({ ...step, instructions: e.target.value })} />
+            <span className="text-caption text-muted-foreground">
+              AI only suggests. Your AI settings decide whether its suggestions wait for approval. Each run uses about half a credit, and it skips if credits run out.
+            </span>
+          </div>
         </div>
       );
   }
