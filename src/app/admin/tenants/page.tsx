@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listTenants } from "@/server/services/tenants";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { TenantStatusBadge, formatDateTime } from "../status";
 
 export const metadata = { title: "Businesses" };
@@ -41,7 +42,12 @@ export default async function TenantsPage() {
                       <span className="block text-caption text-muted-foreground">/{t.slug}</span>
                     </TableCell>
                     <TableCell>{t.industry ?? "—"}</TableCell>
-                    <TableCell><TenantStatusBadge status={t.status} /></TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap gap-2">
+                        <TenantStatusBadge status={t.status} />
+                        {t.is_demo && <StatusBadge tone="info">Demo</StatusBadge>}
+                      </span>
+                    </TableCell>
                     <TableCell className="tabular-nums">{formatDateTime(t.created_at)}</TableCell>
                   </TableRow>
                 ))}

@@ -12,9 +12,10 @@ export type TenantRow = {
   industry: string | null;
   timezone: string;
   created_at: string;
+  is_demo: boolean;
 };
 
-const TENANT_COLUMNS = "id, name, slug, status, status_reason, industry, timezone, created_at";
+const TENANT_COLUMNS = "id, name, slug, status, status_reason, industry, timezone, created_at, is_demo";
 
 /** All tenants the caller can see (every tenant for a platform admin, via RLS). */
 export async function listTenants() {
