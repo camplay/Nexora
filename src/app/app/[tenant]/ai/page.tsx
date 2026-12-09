@@ -10,7 +10,10 @@ import { formatCredits } from "@/server/ai/credits";
 import { aiConfigured, getAiBalance } from "@/server/services/ai";
 import * as aiActions from "@/server/services/ai-actions";
 import { AiSwitchForm } from "../settings/forms";
-import { AiTabs } from "./forms";
+import { latestInsights } from "@/server/services/ai-insights";
+import type { Insights } from "@/server/ai/prompts/insights";
+import { AiTabs, PlanDayCard } from "./forms";
+import { InsightCards } from "./insights/parts";
 import { ActionCard, DemoPlaceholder, aiPageContext, canApprove } from "./shared";
 
 export const metadata: Metadata = { title: "AI" };
@@ -24,11 +27,12 @@ export default async function AiHomePage({ params }: PageProps<"/app/[tenant]/ai
   if (!ctx) return <DemoPlaceholder />;
   const staff = roleAtLeast(ctx.role, "staff");
   const admin = roleAtLeast(ctx.role, "admin");
-  const [balance, settings, open, recent] = await Promise.all([
+  const [balance, settings, open, recent, insights] = await Promise.all([
     getAiBalance(ctx.tenant.id),
     aiActions.getAutonomySettings(ctx.tenant.id),
     staff ? aiActions.listOpenActions(ctx.tenant.id) : Promise.resolve([]),
     staff ? aiActions.listRecentActions(ctx.tenant.id, 6) : Promise.resolve([]),
+    admin ? latestInsights(ctx.tenant.id) : Promise.resolve(null),
   ]);
   const types = new Map(settings.types.map((t) => [t.key, t]));
   const suggestions = open.filter((a) => a.mode === "advisory");
@@ -94,6 +98,24 @@ export default async function AiHomePage({ params }: PageProps<"/app/[tenant]/ai
               {approvals.length === 1 ? "1 action is" : `${approvals.length} actions are`} waiting for your approval.{" "}
               <Link className="font-medium underline underline-offset-4" href={`/app/${slug}/ai/approvals`}>Review</Link>
             </p>
+          )}
+          {aiConfigured() && on && ctx.canWrite && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Plan my day</CardTitle>
+                <CardDescription>AI puts today&apos;s appointments, open tasks and waiting leads in order, and points out anything at risk.</CardDescription>
+              </CardHeader>
+              <CardContent><PlanDayCard slug={slug} /></CardContent>
+            </Card>
+          )}
+          {insights && (
+            <section aria-labelledby="insights" className="grid gap-3">
+              <div className="flex items-end justify-between gap-2">
+                <h2 id="insights" className="text-heading">Latest insights</h2>
+                <Link className="text-label text-info-ink underline-offset-4 hover:underline" href={`/app/${slug}/ai/insights`}>All insights</Link>
+              </div>
+              <InsightCards insights={insights.body as Insights} />
+            </section>
           )}
           <section aria-labelledby="suggestions" className="grid gap-3">
             <h2 id="suggestions" className="text-heading">Suggestions</h2>

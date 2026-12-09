@@ -10,6 +10,8 @@ import { errorMessage } from "@/server/actions";
 import { executeAction } from "@/server/ai/actions/execute";
 import * as aiActions from "@/server/services/ai-actions";
 import * as aiAssistant from "@/server/services/ai-assistant";
+import * as aiInsights from "@/server/services/ai-insights";
+import { parseInsightPeriod } from "@/lib/business-metrics";
 
 const str = (form: FormData, key: string) => String(form.get(key) ?? "");
 
@@ -103,7 +105,7 @@ export async function setCeilingAction(_: ActionState, form: FormData): Promise<
 
 // ---------------------------------------------------------------- assistant and helpers
 
-const FEATURE_SWITCHES = ["lead_response", "reply_draft"] as const;
+const FEATURE_SWITCHES = ["lead_response", "reply_draft", "insights"] as const;
 
 /** Owners and admins switch the automatic AI features on or off. */
 export async function setFeatureAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -174,6 +176,51 @@ export async function draftReplyAction(_: DraftState, form: FormData): Promise<D
     const click = z.uuid().safeParse(form.get("click"));
     const draft = await aiAssistant.draftTextReply(ctx, conversationId, click.success ? click.data : crypto.randomUUID());
     return { ok: true, draft };
+  } catch (e) {
+    return oops(e);
+  }
+}
+
+/** Writes insight cards or a full report for a period, then opens it. */
+export async function writeReportAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string | null = null;
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+    const days = parseInsightPeriod(str(form, "days"));
+    const kind = z.enum(["insights", "report"]).parse(form.get("kind"));
+    const click = z.uuid().safeParse(form.get("click"));
+    const clickId = click.success ? click.data : crypto.randomUUID();
+    const r = kind === "insights" ? await aiInsights.generateInsights(ctx, days, clickId) : await aiInsights.generateReport(ctx, days, clickId);
+    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    target = `/app/${ctx.tenant.slug}/ai/insights/${r.id}`;
+  } catch (e) {
+    return oops(e);
+  }
+  redirect(target);
+}
+
+export async function deleteReportAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string | null = null;
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "admin", { write: true });
+    await aiInsights.deleteReport(ctx.tenant.id, z.uuid().parse(form.get("id")));
+    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    target = `/app/${ctx.tenant.slug}/ai/insights`;
+  } catch (e) {
+    return oops(e);
+  }
+  redirect(target);
+}
+
+export type DayPlanState = ActionState & { plan?: aiInsights.DayPlan };
+
+export async function planDayAction(_: DayPlanState, form: FormData): Promise<DayPlanState> {
+  try {
+    const ctx = await requireTenantRole(str(form, "slug"), "staff", { write: true });
+    const click = z.uuid().safeParse(form.get("click"));
+    const plan = await aiInsights.planMyDay(ctx, click.success ? click.data : crypto.randomUUID());
+    if (plan.proposed) revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    return { ok: true, plan };
   } catch (e) {
     return oops(e);
   }
