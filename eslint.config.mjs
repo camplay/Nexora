@@ -10,7 +10,7 @@ const eslintConfig = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     // src/server/ai/wallet.ts: only the server may start and settle AI requests (token counts).
-    ignores: ["src/server/integrations/**", "src/server/jobs/**", "src/app/api/webhooks/**", "src/server/auth/invite-signup.ts", "src/server/ai/wallet.ts"],
+    ignores: ["src/server/integrations/**", "src/server/jobs/**", "src/app/api/webhooks/**", "src/server/auth/invite-signup.ts", "src/server/ai/wallet.ts", "src/server/ai/actions/**"],
     rules: {
       "no-restricted-imports": [
         "error",

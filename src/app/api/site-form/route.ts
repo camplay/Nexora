@@ -1,6 +1,10 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { siteFormSchema, type SiteFormResult } from "@/lib/site-form";
 import { FormRejected, hashIp, notifyOwners, saveSubmission, turnstileNeeded, verifyTurnstile } from "@/server/integrations/site-forms";
+import { respondToNewLead } from "@/server/jobs/ai-triggers";
+
+// The optional AI lead response runs after the visitor gets their answer.
+export const maxDuration = 60;
 
 /**
  * Website contact form endpoint. Public: any visitor of a live site posts here (the proxy
@@ -43,6 +47,8 @@ export async function POST(request: NextRequest) {
   try {
     const result = await saveSubmission(data, hashIp(ip, data.siteId));
     await notifyOwners(result, data);
+    // Off unless the business switched on "Answer new website leads" (AI > Settings).
+    after(() => respondToNewLead({ tenantId: result.tenant_id, contactId: result.contact_id, leadId: result.lead_id }));
     return reply({ ok: true });
   } catch (e) {
     if (e instanceof FormRejected) return reply({ ok: false, error: e.message }, e.status);

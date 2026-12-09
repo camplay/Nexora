@@ -40,6 +40,12 @@ export const workspaceNav: NavGroup[] = [
       { segment: "analytics", label: "Analytics", icon: "analytics", description: "Traffic, conversions and revenue trends." },
     ],
   },
+  {
+    label: "AI",
+    items: [
+      { segment: "ai", label: "AI", icon: "ai", description: "Suggestions, approvals, activity, credits and what AI may do." },
+    ],
+  },
 ];
 
 export const workspaceFooterNav: NavItem[] = [

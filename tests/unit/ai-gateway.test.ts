@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -153,8 +153,9 @@ describe("no AI outside the gateway", () => {
     expect(offenders.map((f) => path.relative(root, f))).toEqual([]);
   });
 
-  it("every feature has a matching row in the ai_core migration", () => {
-    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261209010000_ai_core.sql"), "utf8");
+  it("every feature has a matching row in the AI migrations", () => {
+    const dir = path.resolve(__dirname, "../../supabase/migrations");
+    const sql = readdirSync(dir).filter((f) => f.endsWith(".sql")).map((f) => readFileSync(path.join(dir, f), "utf8")).join("\n");
     for (const [key, def] of Object.entries(FEATURES)) {
       expect(sql).toMatch(new RegExp(`\\('${key}', '[^']+', '${def.minRole}'`));
     }

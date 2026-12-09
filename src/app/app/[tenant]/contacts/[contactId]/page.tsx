@@ -12,6 +12,8 @@ import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast } from "@/server/auth/roles";
 import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
+import { aiConfigured } from "@/server/services/ai";
+import { NextStepCard } from "../../ai/forms";
 import { formatTimeInZone, STATUS_LABELS } from "@/lib/booking";
 import { STATUS_TONE } from "../../appointments/tabs";
 import {
@@ -25,6 +27,9 @@ import {
   TaskForm,
   TaskToggle,
 } from "../crm-forms";
+
+// "Suggest next step" runs one AI request.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Contact" };
 
@@ -151,14 +156,15 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
                     return (
                       <li key={a.id} className="relative grid gap-1 border-l py-3 pl-5 before:absolute before:top-4.5 before:-left-[5px] before:size-2.5 before:rounded-full before:border-2 before:border-card before:bg-muted-foreground/60">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {a.type === "ai" && <StatusBadge tone="active">AI</StatusBadge>}
                           <span className="text-label font-medium">{activityTitle(a, tz, now)}</span>
                           <span className="text-caption text-muted-foreground">
                             {formatDateTime(a.created_at, tz, now)}
-                            {who && ` · ${who}`}
+                            {who && a.type !== "ai" && ` · ${who}`}
                           </span>
                           {deletable && <span className="ml-auto"><DeleteActivityButton slug={slug} contactId={contact.id} activityId={a.id} /></span>}
                         </div>
-                        {a.body && ["note", "call", "email", "sms", "form"].includes(a.type) && (
+                        {a.body && ["note", "call", "email", "sms", "form", "ai"].includes(a.type) && (
                           <p className="whitespace-pre-wrap break-words text-body">{a.body}</p>
                         )}
                       </li>
@@ -171,6 +177,15 @@ export default async function ContactPage({ params }: PageProps<"/app/[tenant]/c
         </div>
 
         <div className="grid min-w-0 content-start gap-6">
+          {canEdit && aiConfigured() && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">Next step <StatusBadge tone="active">AI</StatusBadge></CardTitle>
+                <CardDescription>AI reads this customer&apos;s history and suggests what to do next.</CardDescription>
+              </CardHeader>
+              <CardContent><NextStepCard slug={slug} contactId={contact.id} /></CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Appointments</CardTitle>
@@ -272,6 +287,17 @@ const APPOINTMENT_EVENTS: Record<string, string> = {
   restored: "Back on the calendar",
 };
 
+const AI_ACTIVITY: Record<string, string> = {
+  "task.create": "Task added by AI",
+  "lead.create": "Lead opened by AI",
+  "contact.note": "Note added by AI",
+  "contact.tag": "Tagged by AI",
+  "contact.update": "Details updated by AI",
+  "lead.move": "Lead moved by AI",
+  "sms.send": "Text sent by AI",
+  "reply.draft": "Reply drafted by AI",
+};
+
 function activityTitle(a: crm.ActivityRow, tz: string, now: Date) {
   const m = a.meta as Record<string, string | undefined>;
   switch (a.type) {
@@ -286,6 +312,8 @@ function activityTitle(a: crm.ActivityRow, tz: string, now: Date) {
       return `${a.body ?? "Lead"} moved from ${m.from ?? "?"} to ${m.to ?? "?"}`;
     case "form":
       return `Website form${m.page ? ` on ${m.page}` : ""}`;
+    case "ai":
+      return `${AI_ACTIVITY[m.action_type ?? ""] ?? "Done by AI"}${String(m.autonomous) === "true" ? " automatically" : m.approved_by_name ? `, approved by ${m.approved_by_name}` : ""}`;
     default:
       return NOTE_TYPE_LABELS[a.type as NoteType] ?? a.type;
   }
