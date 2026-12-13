@@ -37,6 +37,14 @@ purchases wait on the LLC. Credits can be granted by hand from /admin.
 - **Inline approvals**: waiting actions about a customer show on their page and in their conversation (`InlineActions` in `app/app/[tenant]/ai/shared.tsx`).
 - Not yet: new write action types (book appointment, draft automation) move to Milestone 4, since they need SQL rows and a live AI test.
 
+## Built in Milestone 4 (2026-12-13)
+
+- **Needs a look** (`lib/signals.ts` rules, `server/services/signals.ts` reads, `app/app/[tenant]/_signals/`): new lead not reached after 2 hours, text unread for 2 hours, missed or unmarked appointment with no follow-up, automation failing twice in a week, new leads down by half week over week. No AI and no cost. One signal per record (keyed by kind and record), ranked, at most 5 shown with a count of the rest. "Not today" stores a per-person row in `signal_dismissals` until the business's date changes.
+- **Morning briefing** (`server/jobs/ai-morning-briefing.ts`, prompt `server/ai/prompts/briefing.ts`): the nightly AI job writes one per business per local day from today's appointments (first names, services, times) and the top signals, for businesses that switch it on. About 1 credit. Saved in `ai_reports` (kind `briefing`, trigger `daily`) and shown to owners and admins at the top of the AI card. Links are limited to paths the job offered.
+- **New actions**: `appointment.book` (approval at most; the handler re-checks the customer, service, time window and calendar overlap, and assigns the approver) and `automation.draft` (admin approval; created switched off). The assistant offers automation drafts to owners and admins only.
+- **Costs up front**: Ask Nexora shows the cost per question and credits left, and says why when AI is off or out of credits. AI buttons in the website tools and reply drafts show their typical cost (`creditHint`).
+- Differences from the plan: signals are capped per screen (5) rather than per business per day, and their wording comes from the rules, not AI.
+
 ## Permission model (unchanged, restated)
 
 - The server decides. The UI hides buttons, but `ai_actions` rows are created and executed only by SQL functions that check role, mode, daily limit, expiry and business status.

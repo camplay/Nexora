@@ -3,8 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { shellCountsAction } from "./status-actions";
-
-type Counts = { notifications: number; texts: number; approvals: number | null };
+import type { ShellCounts as Counts } from "@/server/services/notifications";
 
 type StatusState = { slug: string; counts: Counts | null; refresh: () => void };
 

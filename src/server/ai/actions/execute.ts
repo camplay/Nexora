@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { publicEnv } from "@/env";
 import {
-  ACTION_PARAMS, checkOutboundText, isRunnable, type ActionParams, type RunnableAction,
+  ACTION_PARAMS, bookingTimeProblem, checkOutboundText, isRunnable, type ActionParams, type RunnableAction,
 } from "@/lib/ai-actions";
 import { positionBetween } from "@/lib/crm";
 import type { TenantContext } from "@/server/auth/tenant";
@@ -60,6 +60,38 @@ const SMS_BLOCKED: Record<string, string> = {
   "monthly limit reached": "This month's texting limit is reached.",
   "too many texts to this number": "Too many texts to this number in the last hour.",
   "business not active": "The account is paused.",
+};
+
+const bookAppointment: Handler<"appointment.book"> = async ({ db, tenantId, params, approvedBy }) => {
+  await contactInTenant(db, tenantId, params.contactId);
+  const problem = bookingTimeProblem(params.startsAt);
+  if (problem) throw new Error(problem);
+  const { data: service } = await db.from("services").select("id, name, duration_min")
+    .eq("tenant_id", tenantId).eq("id", params.serviceId).maybeSingle();
+  if (!service) throw new Error("That service wasn't found.");
+  const starts = new Date(params.startsAt);
+  const ends = new Date(starts.getTime() + Number(service.duration_min) * 60_000);
+  const { data: leads } = await db.from("leads").select("id").eq("tenant_id", tenantId).eq("contact_id", params.contactId)
+    .is("closed_at", null).order("created_at", { ascending: false }).limit(1);
+  const { data, error } = await db.from("appointments").insert({
+    tenant_id: tenantId, contact_id: params.contactId, lead_id: leads?.[0]?.id ?? null, service_id: service.id,
+    service_name: service.name, starts_at: starts.toISOString(), ends_at: ends.toISOString(), notes: params.notes ?? null,
+    assigned_to: approvedBy,
+  }).select("id").single();
+  if (error?.message.includes("appointments_no_overlap")) throw new Error("That time overlaps another appointment. Pick another time.");
+  fail(error);
+  const { data: t } = await db.from("tenants").select("timezone").eq("id", tenantId).maybeSingle();
+  const when = new Intl.DateTimeFormat("en-US", { timeZone: (t?.timezone as string | undefined) ?? "America/Boise", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(starts);
+  return { appointment_id: data.id, contact_id: params.contactId, activity_body: `Appointment booked: ${service.name}, ${when}` };
+};
+
+// Saved switched off. Nothing runs until a person reviews it and turns it on.
+const draftAutomation: Handler<"automation.draft"> = async ({ db, tenantId, params }) => {
+  const { data, error } = await db.from("automations")
+    .insert({ tenant_id: tenantId, name: params.name, trigger: params.trigger, filter: {}, steps: params.steps, enabled: false })
+    .select("id").single();
+  fail(error);
+  return { automation_id: data.id };
 };
 
 const HANDLERS: { [K in RunnableAction]: Handler<K> } = {
@@ -165,6 +197,8 @@ const HANDLERS: { [K in RunnableAction]: Handler<K> } = {
     if (r.status === "failed") throw new Error("Twilio didn't accept the text.");
     return { message_id: r.messageId, status: r.status, contact_id: conv.contact_id, activity_body: `Text sent: ${params.body}` };
   },
+  "appointment.book": bookAppointment,
+  "automation.draft": draftAutomation,
 };
 
 async function clientFor(executor: ActionExecutor | AiCaller): Promise<SupabaseClient> {

@@ -49,14 +49,16 @@ Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Over
 - [x] Command Center home merges Overview and AI home (Ask Nexora, waiting suggestions and approvals, plan my day, latest insight, recent AI activity)
 - [x] Ask Nexora launcher on every screen (top bar and ⌘K), aware of the customer, conversation or appointment on screen
 - [x] Read-tool registry (typed, RLS-scoped service calls; no free-form SQL): find customers, customer details, leads, appointments, conversations, overdue tasks, metrics (admins)
-- [ ] New write actions through the existing `ai_actions` registry (book appointment, draft automation), each behind tests before `available = true` (moved to Milestone 4: needs SQL and a live AI test first)
+- [x] New write actions through the existing `ai_actions` registry (book appointment, draft automation): built in Milestone 4, approval only
 - [x] Approval cards inline where the record lives (contact page, conversation)
 
 ## Milestone 4: proactive AI, background execution, business intelligence, usage enforcement
 
-- [ ] Rules-based signals (uncontacted lead, unread text, missed appointment, failing automation, metric swing), de-duplicated and capped
-- [ ] Morning briefing (background, credits-funded, off until an owner turns it on)
-- [ ] Credit estimate shown before every paid AI request; clear out-of-credit states
+- [x] Rules-based signals (uncontacted lead, unread text, missed appointment, failing automation, leads down), de-duplicated and capped ("Needs a look" on the Command Center home; "Not today" hides one for the day)
+- [x] Morning briefing (background, credits-funded, off until an owner turns it on)
+- [x] Credit estimate shown before paid AI requests (Ask Nexora, writing tools, site builder, reply drafts); clear out-of-credit states in Ask Nexora
+- [x] New AI actions: book an appointment (always needs approval), draft an automation (admin approval, saved switched off)
+- [ ] Live test with real AI (waits on `ANTHROPIC_API_KEY`)
 
 ## Milestone 5: industry templates, integrations, subscription readiness, hardening
 

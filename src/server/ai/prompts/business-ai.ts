@@ -13,7 +13,14 @@ const VOICE = "Write in plain, friendly American English. Be brief and specific.
 
 // ---------------------------------------------------------------- assistant
 
-export const ASSISTANT_ACTIONS: readonly RunnableAction[] = ["task.create", "lead.create", "contact.note", "contact.tag", "lead.move", "sms.send", "reply.draft"];
+export const ASSISTANT_ACTIONS: readonly RunnableAction[] = [
+  "task.create", "lead.create", "contact.note", "contact.tag", "lead.move", "sms.send", "reply.draft", "appointment.book", "automation.draft",
+];
+
+/** Automations are an admin's to change, so only admins are offered drafts. */
+export function assistantActionsFor(isAdmin: boolean): readonly RunnableAction[] {
+  return isAdmin ? ASSISTANT_ACTIONS : ASSISTANT_ACTIONS.filter((a) => a !== "automation.draft");
+}
 
 /** The final answer. */
 export const assistantSchema = z.object({
@@ -27,7 +34,7 @@ export const assistantFirstSchema = assistantSchema.extend({
   lookups: z.array(lookupSchema).max(3).describe("Only if <context> can't answer the question: the lookups you need. Leave answer empty when you ask for lookups."),
 });
 
-export function assistantSystem(business: string, canAct: boolean, tools?: string) {
+export function assistantSystem(business: string, canAct: boolean, tools?: string, actions: readonly RunnableAction[] = ASSISTANT_ACTIONS) {
   return [
     `You are the AI assistant inside Nexora, the app ${business} uses to run their business: customers, leads, appointments, texts and their website.`,
     "Answer the team member's question using only the business data in <context>. If the data doesn't answer it, say so plainly and suggest where in Nexora to look (Contacts, Leads, Appointments, Conversations, Websites, SEO Manager).",
@@ -38,7 +45,7 @@ export function assistantSystem(business: string, canAct: boolean, tools?: strin
     "You cannot see billing, credits, team settings or anything not in <context>. Never claim you did something: you can only suggest actions, and a person approves them.",
     "Each record appears with a reference like [lead:id]. Don't print ids or references in the answer; list the records you mention in links instead.",
     canAct
-      ? `When it clearly helps, or the person asks you to do something, suggest up to 3 actions. Use only ids from <context>. Kinds you may suggest:\n${proposalGuide(ASSISTANT_ACTIONS)}`
+      ? `When it clearly helps, or the person asks you to do something, suggest up to 3 actions. Use only ids from <context>. Kinds you may suggest:\n${proposalGuide(actions)}`
       : "This person can't trigger actions, so return an empty actions list.",
     VOICE,
     UNTRUSTED_RULE,

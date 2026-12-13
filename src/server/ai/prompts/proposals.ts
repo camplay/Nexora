@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTION_PARAMS, isRunnable, type RunnableAction } from "@/lib/ai-actions";
+import { TRIGGERS } from "@/lib/automations";
 import type { ProposeInput } from "@/server/ai/actions/execute";
 import type { KnownRecords } from "@/server/ai/context/records";
 
@@ -9,7 +10,7 @@ import type { KnownRecords } from "@/server/ai/context/records";
  * anything that points at a record the prompt didn't contain.
  */
 export const proposalSchema = z.object({
-  type: z.enum(["task.create", "lead.create", "contact.note", "contact.tag", "contact.update", "lead.move", "sms.send", "reply.draft"]),
+  type: z.enum(["task.create", "lead.create", "contact.note", "contact.tag", "contact.update", "lead.move", "sms.send", "reply.draft", "appointment.book", "automation.draft"]),
   summary: z.string().max(200).describe("One line a person reads to decide, e.g. 'Call Pat back about the spring cleanup quote'."),
   contactId: z.string().nullable(),
   leadId: z.string().nullable(),
@@ -19,6 +20,17 @@ export const proposalSchema = z.object({
   body: z.string().max(1600).nullable().describe("Note, text or reply wording."),
   tags: z.array(z.string().max(40)).max(5),
   dueInDays: z.number().int().min(0).max(60).nullable(),
+  serviceId: z.string().nullable().describe("appointment.book: the service's id from a [service:id] reference."),
+  startsAt: z.string().nullable().describe("appointment.book: start time in the business's time zone, as YYYY-MM-DDTHH:MM (24-hour)."),
+  automation: z.object({
+    trigger: z.enum(TRIGGERS),
+    steps: z.array(z.object({
+      type: z.enum(["wait", "text", "task", "tag"]),
+      minutes: z.number().int().nullable().describe("wait: how long, in minutes."),
+      text: z.string().max(640).nullable().describe("text: the message; task: the task title; tag: the tag."),
+      dueDays: z.number().int().nullable().describe("task: due in N days."),
+    })).max(10),
+  }).nullable().describe("automation.draft only: when it starts and its steps. The name goes in title."),
 });
 export type Proposal = z.output<typeof proposalSchema>;
 
@@ -32,6 +44,8 @@ export function proposalGuide(types: readonly RunnableAction[]) {
     "lead.move": "lead.move: move a lead to another stage. Needs leadId and stageId.",
     "sms.send": "sms.send: text the customer back in an existing conversation. Needs conversationId and body (under 480 characters, no links except the business's website, no other phone numbers or emails).",
     "reply.draft": "reply.draft: a reply draft for a person to send. Needs body; contactId or conversationId if known.",
+    "appointment.book": "appointment.book: book a customer in. Needs contactId, serviceId and startsAt (a time inside the business's hours that isn't already taken; only when the person asked to book). A person approves it first.",
+    "automation.draft": "automation.draft: draft an automation (saved switched off for a person to review). Needs title (its name) and automation (trigger and up to 10 steps: wait, text, task, tag). Texts may use {first_name}, {business}, {service}, {date}, {time}.",
   };
   return types.map((t) => `- ${lines[t]}`).join("\n");
 }
@@ -41,7 +55,11 @@ const DAY = 86_400_000;
 /** Turns one proposal into an action, or null if it is incomplete or points somewhere unknown. */
 export function toProposal(
   p: Proposal,
-  opts: { known: KnownRecords; allowed: readonly RunnableAction[]; stageIds?: Set<string>; usageId: string; key: string; now?: number },
+  opts: {
+    known: KnownRecords; allowed: readonly RunnableAction[]; stageIds?: Set<string>; usageId: string; key: string; now?: number;
+    /** Bookable services by id, and the business's time zone, for appointment.book. */
+    services?: Map<string, string>; timeZone?: string;
+  },
 ): ProposeInput | null {
   if (!isRunnable(p.type) || !opts.allowed.includes(p.type)) return null;
   const isKind = (id: string | null, kind: string) => !!id && opts.known.get(id)?.kind === kind;
@@ -83,9 +101,49 @@ export function toProposal(
     case "reply.draft":
       params = { body: p.body, ...(contactId ? { contactId } : {}), ...(conversationId ? { conversationId } : {}) };
       break;
+    case "appointment.book": {
+      if (!contactId || !p.serviceId || !opts.services?.has(p.serviceId) || !p.startsAt || !opts.timeZone) return null;
+      const startsAt = zonedToIso(p.startsAt, opts.timeZone);
+      if (!startsAt || Date.parse(startsAt) < (opts.now ?? Date.now())) return null;
+      params = { contactId, serviceId: p.serviceId, serviceName: opts.services.get(p.serviceId), startsAt, notes: p.body || null };
+      break;
+    }
+    case "automation.draft": {
+      if (!p.automation || !p.title) return null;
+      const steps = p.automation.steps.map((st) => {
+        if (st.type === "wait") return { type: "wait", minutes: st.minutes };
+        if (st.type === "text") return { type: "text", body: st.text };
+        if (st.type === "task") return { type: "task", title: st.text, due_days: st.dueDays ?? 0 };
+        return { type: "tag", tag: st.text?.toLowerCase() };
+      });
+      params = { name: p.title, trigger: p.automation.trigger, steps };
+      break;
+    }
     default:
       return null;
   }
   if (!ACTION_PARAMS[p.type].safeParse(params).success || !p.summary.trim()) return null;
   return { type: p.type, params, summary: p.summary.trim(), contactId, leadId, usageId: opts.usageId, idempotencyKey: opts.key };
+}
+
+/**
+ * "2026-12-18T09:30" in a business's time zone to an ISO instant, or null. AI gives local
+ * wall-clock times; the offset is worked out here so daylight saving is handled.
+ */
+export function zonedToIso(local: string, timeZone: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const offsetAt = (t: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date(t)).reduce<Record<string, number>>((a, p) => (p.type === "literal" ? a : { ...a, [p.type]: Number(p.value) }), {});
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - t;
+  };
+  let t = guess - offsetAt(guess);
+  t = guess - offsetAt(t);
+  const back = new Date(t + offsetAt(t));
+  if (back.getUTCHours() !== h || back.getUTCMinutes() !== mi) return null; // a time skipped by daylight saving
+  return new Date(t).toISOString();
 }

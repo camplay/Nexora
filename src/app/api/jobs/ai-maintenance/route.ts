@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { serverEnv } from "@/env";
 import { runAiMaintenance } from "@/server/jobs/ai-maintenance";
+import { runMorningBriefings } from "@/server/jobs/ai-morning-briefing";
 import { runWeeklyInsights } from "@/server/jobs/ai-weekly-insights";
 
 export const maxDuration = 300;
@@ -23,7 +24,14 @@ export async function GET(request: NextRequest) {
     } catch (e) {
       console.error("ai-maintenance: weekly insights failed", e);
     }
-    return NextResponse.json({ maintenance, weekly });
+    // Morning briefings share what time is left.
+    let briefings: unknown = null;
+    try {
+      briefings = await runMorningBriefings({ budgetMs: 60_000 });
+    } catch (e) {
+      console.error("ai-maintenance: morning briefings failed", e);
+    }
+    return NextResponse.json({ maintenance, weekly, briefings });
   } catch (e) {
     console.error("ai-maintenance: run failed", e);
     return NextResponse.json({ error: "failed" }, { status: 500 });

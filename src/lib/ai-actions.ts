@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizePhone } from "@/lib/crm";
+import { TRIGGER_LABELS, TRIGGERS } from "@/lib/automations";
 
 /**
  * AI actions as people see them, plus the details each action needs. Pure: safe for client
@@ -63,6 +64,25 @@ export const ACTION_PARAMS = {
     .refine((v) => v.name !== undefined || v.email !== undefined || v.phone !== undefined || v.address !== undefined, "Nothing to change."),
   "lead.move": z.object({ leadId: uuid, stageId: uuid }),
   "sms.send": z.object({ conversationId: uuid, body: text(480) }),
+  "appointment.book": z.object({
+    contactId: uuid,
+    serviceId: uuid,
+    startsAt: z.iso.datetime({ offset: true }),
+    // For the approval card only; the handler uses the service's current name.
+    serviceName: z.string().trim().max(120).nullish(),
+    notes: z.string().trim().max(1000).nullish(),
+  }),
+  // A draft is saved switched off; a person reviews and turns it on in Automations.
+  "automation.draft": z.object({
+    name: text(120),
+    trigger: z.enum(TRIGGERS),
+    steps: z.array(z.discriminatedUnion("type", [
+      z.object({ type: z.literal("wait"), minutes: z.number().int().min(1).max(129600) }),
+      z.object({ type: z.literal("text"), body: text(640) }),
+      z.object({ type: z.literal("task"), title: text(200), due_days: z.number().int().min(0).max(365) }),
+      z.object({ type: z.literal("tag"), tag: text(40) }),
+    ])).min(1).max(10),
+  }),
 } as const;
 
 export type RunnableAction = keyof typeof ACTION_PARAMS;
@@ -79,6 +99,7 @@ export const EDITABLE_FIELD: Partial<Record<RunnableAction, { key: string; label
   "lead.create": { key: "title", label: "Lead title", multiline: false, max: 160 },
   "contact.note": { key: "body", label: "Note", multiline: true, max: 5000 },
   "sms.send": { key: "body", label: "Text", multiline: true, max: 480 },
+  "automation.draft": { key: "name", label: "Automation name", multiline: false, max: 120 },
 };
 
 /** Plain-language lines describing an action's details, for approval cards. */
@@ -104,6 +125,18 @@ export function describeParams(type: string, params: Record<string, unknown>): {
     case "contact.tag":
       if (Array.isArray(params.tags)) out.push({ label: "Tags", value: (params.tags as unknown[]).map(String).join(", ") });
       break;
+    case "appointment.book":
+      if (s("startsAt")) out.push({ label: "When", value: new Date(s("startsAt")!).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) });
+      if (s("serviceName")) out.push({ label: "Service", value: s("serviceName")! });
+      if (s("notes")) out.push({ label: "Notes", value: s("notes")! });
+      break;
+    case "automation.draft": {
+      if (s("name")) out.push({ label: "Name", value: s("name")! });
+      if (s("trigger")) out.push({ label: "Starts when", value: TRIGGER_LABELS[s("trigger") as keyof typeof TRIGGER_LABELS] ?? s("trigger")! });
+      const steps = Array.isArray(params.steps) ? (params.steps as Record<string, unknown>[]) : [];
+      steps.forEach((st, i) => out.push({ label: `Step ${i + 1}`, value: describeStep(st) }));
+      break;
+    }
     case "contact.update":
       for (const [k, label] of [["name", "Name"], ["email", "Email"], ["phone", "Phone"], ["address", "Address"]] as const) {
         if (k in params) out.push({ label, value: s(k) ?? "(remove)" });
@@ -111,6 +144,19 @@ export function describeParams(type: string, params: Record<string, unknown>): {
       break;
   }
   return out;
+}
+
+function describeStep(st: Record<string, unknown>) {
+  switch (st.type) {
+    case "wait": {
+      const m = Number(st.minutes) || 0;
+      return m % 1440 === 0 ? `Wait ${m / 1440} day${m === 1440 ? "" : "s"}` : m % 60 === 0 ? `Wait ${m / 60} hour${m === 60 ? "" : "s"}` : `Wait ${m} minutes`;
+    }
+    case "text": return `Text the customer: ${String(st.body ?? "")}`;
+    case "task": return `Add a task: ${String(st.title ?? "")}${Number(st.due_days) ? `, due in ${st.due_days} days` : ""}`;
+    case "tag": return `Tag the customer: ${String(st.tag ?? "")}`;
+    default: return String(st.type ?? "Step");
+  }
 }
 
 // ---------------------------------------------------------------- outgoing message checks
@@ -173,4 +219,16 @@ export function checkOutboundText(body: string, allow: OutboundAllowlist, opts: 
 export function canApprove(role: "owner" | "admin" | "staff" | "viewer", type: { available: boolean; approver_role: "owner" | "admin" | "staff" | "viewer" | null } | undefined) {
   const rank = { owner: 4, admin: 3, staff: 2, viewer: 1 } as const;
   return !!type?.available && rank[role] >= rank[type.approver_role ?? "staff"];
+}
+
+const BOOK_MIN_LEAD_MS = 15 * 60_000;
+const BOOK_MAX_AHEAD_MS = 120 * 86_400_000;
+
+/** Whether an AI-picked start time is bookable at all: in the future and not too far out. */
+export function bookingTimeProblem(startsAt: string, now = Date.now()) {
+  const t = Date.parse(startsAt);
+  if (!Number.isFinite(t)) return "That time isn't valid.";
+  if (t < now + BOOK_MIN_LEAD_MS) return "That time has already passed.";
+  if (t > now + BOOK_MAX_AHEAD_MS) return "That time is more than 120 days away.";
+  return null;
 }

@@ -9,7 +9,7 @@ import { runLookups, toolGuide, type Lookup } from "@/server/ai/tools/read-tools
 import type { AskFocus } from "@/lib/ask-focus";
 import { runAi } from "@/server/ai/gateway";
 import {
-  ASSISTANT_ACTIONS, SALES_ACTIONS, assistantContent, assistantFirstSchema, assistantSchema, assistantSystem, replySchema, replySystem, salesSchema, salesSystem,
+  SALES_ACTIONS, assistantActionsFor, assistantContent, assistantFirstSchema, assistantSchema, assistantSystem, replySchema, replySystem, salesSchema, salesSystem,
 } from "@/server/ai/prompts/business-ai";
 import { toProposal, type Proposal } from "@/server/ai/prompts/proposals";
 import type { RunnableAction } from "@/lib/ai-actions";
@@ -53,7 +53,7 @@ function linksFor(slug: string, known: KnownRecords, wanted: { id: string; label
 export async function proposeAll(
   ctx: TenantContext,
   proposals: Proposal[],
-  opts: { known: KnownRecords; allowed: readonly RunnableAction[]; stageIds?: Set<string>; usageId: string },
+  opts: { known: KnownRecords; allowed: readonly RunnableAction[]; stageIds?: Set<string>; usageId: string; services?: Map<string, string>; timeZone?: string },
 ) {
   const results: ProposeResult[] = [];
   if (!roleAtLeast(ctx.role, "staff") || !ctx.canWrite) return results;
@@ -76,7 +76,7 @@ export async function getFeatureSwitches(tenantId: string) {
   const supabase = await createUserClient();
   const { data } = await supabase.from("ai_settings").select("background").eq("tenant_id", tenantId).maybeSingle();
   const f = (data?.background ?? {}) as Record<string, unknown>;
-  return { lead_response: f.lead_response === true, reply_draft: f.reply_draft === true, insights: f.insights === true };
+  return { lead_response: f.lead_response === true, reply_draft: f.reply_draft === true, insights: f.insights === true, briefing: f.briefing === true };
 }
 
 export async function setFeature(tenantId: string, feature: string, enabled: boolean) {
@@ -180,17 +180,23 @@ export async function askAssistant(ctx: TenantContext, threadId: string | null, 
   if (qErr) throw new Error(qErr.message.includes("row-level security") ? "That chat wasn't found." : qErr.message);
 
   const canAct = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
-  const [facts, snap] = await Promise.all([
+  const allowed = assistantActionsFor(roleAtLeast(ctx.role, "admin"));
+  const [facts, snap, { data: serviceRows }] = await Promise.all([
     businessFacts(supabase, tenantId),
     businessSnapshot(supabase, tenantId, ctx.tenant.timezone, question, { conversations: roleAtLeast(ctx.role, "staff") }),
+    supabase.from("services").select("id, name, duration_min").eq("tenant_id", tenantId).eq("is_bookable", true).order("position").limit(30),
   ]);
   const known = snap.known;
+  const services = new Map((serviceRows ?? []).map((sv) => [sv.id as string, String(sv.name)]));
   const onScreen = await focusSection(supabase, ctx, focus, known);
-  const context = onScreen ? `${onScreen}\n\n${snap.text}` : snap.text;
+  const servicesText = canAct && services.size
+    ? `\n\n## Bookable services (for appointment.book)\n${(serviceRows ?? []).map((sv) => `- [service:${sv.id}] ${sv.name} (${sv.duration_min} min)`).join("\n")}`
+    : "";
+  const context = `${onScreen ? `${onScreen}\n\n` : ""}${snap.text}${servicesText}`;
   const base = { facts: facts.text, now: nowIn(ctx.tenant.timezone), context, history, question };
 
   const first = await runAi(user(ctx), "assistant", {
-    system: assistantSystem(facts.name, canAct, toolGuide(ctx.role)),
+    system: assistantSystem(facts.name, canAct, toolGuide(ctx.role), allowed),
     content: assistantContent(base),
     schema: assistantFirstSchema,
     idempotencyKey: `assistant:${clickId}`,
@@ -201,7 +207,7 @@ export async function askAssistant(ctx: TenantContext, threadId: string | null, 
   if (lookups.length > 0) {
     const results = await runLookups({ db: supabase, tenantId, timezone: ctx.tenant.timezone, role: ctx.role, known }, lookups);
     const second = await runAi(user(ctx), "assistant", {
-      system: assistantSystem(facts.name, canAct),
+      system: assistantSystem(facts.name, canAct, undefined, allowed),
       content: assistantContent({ ...base, lookups: results }),
       schema: assistantSchema,
       idempotencyKey: `assistant:${clickId}:2`,
@@ -213,7 +219,9 @@ export async function askAssistant(ctx: TenantContext, threadId: string | null, 
   const stageIds = new Set<string>();
   const { data: stages } = await supabase.from("pipeline_stages").select("id").eq("tenant_id", tenantId);
   for (const s of stages ?? []) stageIds.add(s.id as string);
-  const proposed = canAct ? await proposeAll(ctx, r.data.actions, { known, allowed: ASSISTANT_ACTIONS, stageIds, usageId: r.usageId }) : [];
+  const proposed = canAct
+    ? await proposeAll(ctx, r.data.actions, { known, allowed, stageIds, usageId: r.usageId, services, timeZone: ctx.tenant.timezone })
+    : [];
   const answer = r.data.answer.trim() || "I couldn't find an answer in your data.";
   const links = linksFor(ctx.tenant.slug, known, r.data.links);
   const actionIds = proposed.flatMap((p) => (p.id ? [p.id] : []));

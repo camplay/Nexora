@@ -12,6 +12,8 @@ import { getWorkspaceContext } from "@/lib/workspace";
 import type { TenantContext } from "@/server/auth/tenant";
 import * as dashboard from "@/server/services/dashboard";
 import { CommandCenterCard, loadCommandCenter } from "./command-center";
+import { SignalsCard } from "./_signals/signals-card";
+import { listSignals } from "@/server/services/signals";
 
 export const metadata: Metadata = { title: "Command Center" };
 
@@ -65,6 +67,10 @@ async function Today({ ctx, basePath }: Part) {
   ));
 }
 
+async function Signals({ ctx }: Part) {
+  return guarded("Needs a look", () => listSignals(ctx), (r) => <SignalsCard slug={ctx.tenant.slug} signals={r.shown} more={r.more} />);
+}
+
 async function Ai({ ctx }: Part) {
   return guarded("AI", () => loadCommandCenter(ctx), (data) => <CommandCenterCard ctx={ctx} data={data} />);
 }
@@ -104,6 +110,7 @@ async function OverviewContent({ params }: { params: Promise<{ tenant: string }>
       <Suspense fallback={<><TilesSkeleton /><div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 [&>*]:min-w-0"><CardSkeleton /><CardSkeleton /></div></>}>
         <Today {...part} />
       </Suspense>
+      <Suspense fallback={null}><Signals {...part} /></Suspense>
       <Suspense fallback={<CardSkeleton className="h-64" />}><Ai {...part} /></Suspense>
       <Suspense fallback={<CardSkeleton className="h-96" />}><Numbers {...part} /></Suspense>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 [&>*]:min-w-0">

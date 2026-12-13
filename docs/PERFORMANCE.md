@@ -113,6 +113,12 @@ Measured the same way after Milestone 2.
 - **Database:** the home's AI card adds five parallel reads (balance, settings, open and recent actions, latest insight), in its own Suspense boundary so it never holds up today's schedule. Inline cards add two reads, only for staff and up.
 - **AI cost:** a question that needs a lookup is two AI requests (each reserved and charged separately). Most questions are answered in one.
 
+## Milestone 4 (proactive AI)
+
+- **Command Center home 292 → 293 KB, contact page 298 → 299 KB, conversations unchanged at 261 KB.** The signals list is server-rendered; only the "Not today" button is client code.
+- **Database:** "Needs a look" is six parallel capped reads plus one round of follow-up lookups for the customers involved, in its own Suspense boundary (it shows nothing until ready, so it never delays the page). The top bar status adds one balance read.
+- **AI cost:** the morning briefing is one fast-model request a day (about 1 credit) for businesses that turn it on. Signals cost nothing.
+
 ## Known opportunities (next milestones)
 
 - zod is still in most dashboard screens (31 KB gz) because client forms validate with the shared schemas. Worth it for forms; split constants out of `src/lib/*.ts` where a component only needs labels.
