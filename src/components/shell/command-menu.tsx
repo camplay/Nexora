@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { CalendarPlus, Loader2, Moon, Sun, User, UserPlus } from "lucide-react";
+import { CalendarPlus, Loader2, Moon, Sparkles, Sun, User, UserPlus } from "lucide-react";
 import {
   CommandDialog,
   CommandEmpty,
@@ -12,6 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useAskNexora } from "./ask-nexora";
 import { commandSearchAction, type CommandResult } from "./command-search-action";
 import type { NavItem } from "./nav-config";
 import { NavIcon } from "./nav-icons";
@@ -26,6 +27,7 @@ export function CommandMenu({ items, basePath, searchSlug }: { items: NavItem[];
   const { commandOpen, setCommandOpen } = useShell();
   const router = useRouter();
   const { setTheme } = useTheme();
+  const askNexora = useAskNexora();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CommandResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -87,6 +89,15 @@ export function CommandMenu({ items, basePath, searchSlug }: { items: NavItem[];
                 <Loader2 className="animate-spin" /> Searching…
               </CommandItem>
             )}
+          </CommandGroup>
+        )}
+        {askNexora && (
+          <CommandGroup heading="Ask Nexora">
+            {/* The query is part of the value so cmdk's filter always keeps this item. */}
+            <CommandItem value={`ask nexora ai question ${query}`} onSelect={() => run(() => askNexora.open(query.trim().length >= 3 ? query : undefined))}>
+              <Sparkles className="text-highlight" />
+              <span className="truncate">{query.trim().length >= 3 ? <>Ask Nexora: “{query.trim()}”</> : "Ask Nexora a question"}</span>
+            </CommandItem>
           </CommandGroup>
         )}
         {searchSlug && (

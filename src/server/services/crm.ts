@@ -2,7 +2,7 @@ import "server-only";
 import { createUserClient } from "@/server/db/server";
 import { friendlyDbError } from "@/server/services/invitations";
 import { ACTIVITY_TYPES_BY_FILTER, isBefore, mergeTimeline, type TimelineCursor, type TimelineFilter } from "@/lib/timeline";
-import { cleanSearch, positionBetween, type ContactInput, type LeadInput, type NoteType, type StageKind } from "@/lib/crm";
+import { contactSearchFilter, positionBetween, type ContactInput, type LeadInput, type NoteType, type StageKind } from "@/lib/crm";
 
 /**
  * CRM data for the dashboard. Every query runs as the signed-in user, so RLS limits it to
@@ -83,6 +83,8 @@ export function crmError(message: string) {
 
 // ---------------------------------------------------------------- contacts
 
+export { contactSearchFilter };
+
 export async function listContacts(
   tenantId: string,
   opts: { q?: string; tag?: string; source?: string; limit?: number; offset?: number } = {},
@@ -106,16 +108,6 @@ export async function listContacts(
   if (error && (error as { code?: string }).code === "PGRST103") return { contacts: [] as ContactRow[], total: -1 };
   fail(error);
   return { contacts: (data ?? []) as ContactRow[], total: count ?? 0 };
-}
-
-/** PostgREST filter matching a name, email or phone, or null for an empty search. */
-function contactSearchFilter(input: string) {
-  const q = cleanSearch(input);
-  if (!q) return null;
-  const digits = q.replace(/\D/g, "");
-  const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`];
-  if (digits.length >= 3) ors.push(`phone.like.%${digits}%`);
-  return ors.join(",");
 }
 
 /** A few contacts for quick search (the ⌘K menu): no count, newest first. */

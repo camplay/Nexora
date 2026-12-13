@@ -76,16 +76,18 @@ export async function getAutonomySettings(tenantId: string): Promise<AutonomySet
 }
 
 /** Suggestions and approvals that still need a person. */
-export async function listOpenActions(tenantId: string) {
+export async function listOpenActions(tenantId: string, opts: { contactId?: string; limit?: number } = {}) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase
+  let q = supabase
     .from("ai_actions")
     .select(ACTION_COLUMNS)
     .eq("tenant_id", tenantId)
     .eq("status", "proposed")
     .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(opts.limit ?? 200);
+  if (opts.contactId) q = q.eq("contact_id", opts.contactId);
+  const { data, error } = await q;
   fail(error);
   return (data ?? []) as unknown as ActionRow[];
 }

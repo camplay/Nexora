@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NavItem } from "./nav-config";
 import { useShell } from "./shell-context";
+import { AskNexoraButton } from "./ask-nexora";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -56,6 +57,7 @@ export function Topbar({ items, basePath, demo, searchable }: { items: NavItem[]
         >
           <Search />
         </Button>
+        {searchable && <AskNexoraButton />}
         {searchable && <NotificationBell />}
         <ThemeToggle />
       </div>

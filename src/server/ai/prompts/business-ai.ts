@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { RunnableAction } from "@/lib/ai-actions";
 import { UNTRUSTED_RULE } from "@/server/ai/context/untrusted";
+import { lookupSchema } from "@/server/ai/tools/lookup";
 import { proposalGuide, proposalSchema } from "./proposals";
 
 /**
@@ -14,16 +15,26 @@ const VOICE = "Write in plain, friendly American English. Be brief and specific.
 
 export const ASSISTANT_ACTIONS: readonly RunnableAction[] = ["task.create", "lead.create", "contact.note", "contact.tag", "lead.move", "sms.send", "reply.draft"];
 
+/** The final answer. */
 export const assistantSchema = z.object({
   answer: z.string().max(4000).describe("The answer, in short paragraphs or a short list. Plain text, no markdown headings, no ids."),
   links: z.array(z.object({ id: z.string(), label: z.string().max(80) })).max(8).describe("Records the answer mentions, by the id from their [kind:id] reference."),
   actions: z.array(proposalSchema).max(3),
 });
 
-export function assistantSystem(business: string, canAct: boolean) {
+/** The first pass may instead ask for up to 3 lookups; the answer then comes in a second pass. */
+export const assistantFirstSchema = assistantSchema.extend({
+  lookups: z.array(lookupSchema).max(3).describe("Only if <context> can't answer the question: the lookups you need. Leave answer empty when you ask for lookups."),
+});
+
+export function assistantSystem(business: string, canAct: boolean, tools?: string) {
   return [
     `You are the AI assistant inside Nexora, the app ${business} uses to run their business: customers, leads, appointments, texts and their website.`,
     "Answer the team member's question using only the business data in <context>. If the data doesn't answer it, say so plainly and suggest where in Nexora to look (Contacts, Leads, Appointments, Conversations, Websites, SEO Manager).",
+    "If <context> has a section called 'On screen now', the team member is looking at that record; questions like 'this customer' or 'them' mean it.",
+    tools
+      ? `If <context> isn't enough, you may ask for up to 3 lookups instead of answering (leave answer empty, links and actions empty); you will get their results and then answer. Ask only when needed. Lookups:\n${tools}`
+      : "",
     "You cannot see billing, credits, team settings or anything not in <context>. Never claim you did something: you can only suggest actions, and a person approves them.",
     "Each record appears with a reference like [lead:id]. Don't print ids or references in the answer; list the records you mention in links instead.",
     canAct
@@ -31,14 +42,17 @@ export function assistantSystem(business: string, canAct: boolean) {
       : "This person can't trigger actions, so return an empty actions list.",
     VOICE,
     UNTRUSTED_RULE,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
-export function assistantContent(opts: { facts: string; now: string; context: string; history: { role: string; body: string }[]; question: string }) {
+export function assistantContent(opts: {
+  facts: string; now: string; context: string; history: { role: string; body: string }[]; question: string; lookups?: string;
+}) {
   const history = opts.history.length
     ? `<history>\n${opts.history.map((m) => `${m.role === "user" ? "Team member" : "Assistant"}: ${m.body.slice(0, 1500)}`).join("\n")}\n</history>\n\n`
     : "";
-  return `<business>\n${opts.facts}\n</business>\n\nNow: ${opts.now}\n\n<context>\n${opts.context}\n</context>\n\n${history}Question from the team member: ${opts.question}`;
+  const lookups = opts.lookups ? `\n\n## Lookup results (you asked for these; answer now, no more lookups)\n${opts.lookups}` : "";
+  return `<business>\n${opts.facts}\n</business>\n\nNow: ${opts.now}\n\n<context>\n${opts.context}${lookups}\n</context>\n\n${history}Question from the team member: ${opts.question}`;
 }
 
 // ---------------------------------------------------------------- next step for a customer

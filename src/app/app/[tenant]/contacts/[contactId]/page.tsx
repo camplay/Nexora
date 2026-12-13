@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,6 +16,7 @@ import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
 import { aiConfigured } from "@/server/services/ai";
 import { NextStepCard } from "../../ai/forms";
+import { InlineActions } from "../../ai/shared";
 import { formatTimeInZone, STATUS_LABELS } from "@/lib/booking";
 import { STATUS_TONE } from "../../appointments/tabs";
 import {
@@ -167,6 +169,9 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
         </div>
 
         <div className="grid min-w-0 content-start gap-6">
+          <Suspense fallback={null}>
+            <InlineActions ctx={ctx} contactId={contact.id} />
+          </Suspense>
           {canEdit && aiConfigured() && (
             <Card>
               <CardHeader>

@@ -46,11 +46,11 @@ Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Over
 
 ## Milestone 3: AI Command Center interface and engine
 
-- [ ] Command Center home merges Overview and AI home (briefing, recommendations, approvals, recent AI activity)
-- [ ] Ask Nexora launcher on every screen, aware of the current record
-- [ ] Read-tool registry (typed, RLS-scoped service calls; no free-form SQL)
-- [ ] New write actions through the existing `ai_actions` registry (book appointment, draft automation), each behind tests before `available = true`
-- [ ] Approval cards inline where the record lives (contact, lead, conversation)
+- [x] Command Center home merges Overview and AI home (Ask Nexora, waiting suggestions and approvals, plan my day, latest insight, recent AI activity)
+- [x] Ask Nexora launcher on every screen (top bar and ⌘K), aware of the customer, conversation or appointment on screen
+- [x] Read-tool registry (typed, RLS-scoped service calls; no free-form SQL): find customers, customer details, leads, appointments, conversations, overdue tasks, metrics (admins)
+- [ ] New write actions through the existing `ai_actions` registry (book appointment, draft automation), each behind tests before `available = true` (moved to Milestone 4: needs SQL and a live AI test first)
+- [x] Approval cards inline where the record lives (contact page, conversation)
 
 ## Milestone 4: proactive AI, background execution, business intelligence, usage enforcement
 

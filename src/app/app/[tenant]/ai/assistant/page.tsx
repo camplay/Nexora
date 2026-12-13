@@ -14,8 +14,8 @@ import { DemoPlaceholder, STATUS_LABEL, aiPageContext } from "../shared";
 
 export const metadata: Metadata = { title: "AI assistant" };
 
-// Asking runs one AI request (up to 50 seconds).
-export const maxDuration = 60;
+// Asking runs one or two AI requests (up to 50 seconds each).
+export const maxDuration = 120;
 
 const EXAMPLES = [
   "Which leads haven't heard from us in a week?",

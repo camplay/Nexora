@@ -11,8 +11,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getWorkspaceContext } from "@/lib/workspace";
 import type { TenantContext } from "@/server/auth/tenant";
 import * as dashboard from "@/server/services/dashboard";
+import { CommandCenterCard, loadCommandCenter } from "./command-center";
 
-export const metadata: Metadata = { title: "Overview" };
+export const metadata: Metadata = { title: "Command Center" };
+
+// "Plan my day" and approving an AI action run in this page's requests.
+export const maxDuration = 60;
 
 /**
  * The business home: live records only. Each part loads in its own Suspense boundary, so a
@@ -61,6 +65,10 @@ async function Today({ ctx, basePath }: Part) {
   ));
 }
 
+async function Ai({ ctx }: Part) {
+  return guarded("AI", () => loadCommandCenter(ctx), (data) => <CommandCenterCard ctx={ctx} data={data} />);
+}
+
 async function Numbers({ ctx, basePath }: Part) {
   return guarded("Your numbers", () => dashboard.getPerformance(ctx), (data) => <PerformanceCard data={data} basePath={basePath} />);
 }
@@ -96,6 +104,7 @@ async function OverviewContent({ params }: { params: Promise<{ tenant: string }>
       <Suspense fallback={<><TilesSkeleton /><div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 [&>*]:min-w-0"><CardSkeleton /><CardSkeleton /></div></>}>
         <Today {...part} />
       </Suspense>
+      <Suspense fallback={<CardSkeleton className="h-64" />}><Ai {...part} /></Suspense>
       <Suspense fallback={<CardSkeleton className="h-96" />}><Numbers {...part} /></Suspense>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 [&>*]:min-w-0">
         <Suspense fallback={<CardSkeleton />}><Pipeline {...part} /></Suspense>
@@ -108,7 +117,7 @@ async function OverviewContent({ params }: { params: Promise<{ tenant: string }>
 export default function OverviewPage({ params }: PageProps<"/app/[tenant]">) {
   return (
     <PageContainer>
-      <PageHeader title="Overview" description="Today's work first, then how the business is doing." />
+      <PageHeader title="Command Center" description="Today's work, what AI lined up for you, and how the business is doing." />
       <Suspense fallback={<OverviewSkeleton />}>
         <OverviewContent params={params} />
       </Suspense>
