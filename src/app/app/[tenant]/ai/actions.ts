@@ -106,7 +106,7 @@ export async function setCeilingAction(_: ActionState, form: FormData): Promise<
 
 // ---------------------------------------------------------------- assistant and helpers
 
-const FEATURE_SWITCHES = ["lead_response", "reply_draft", "insights"] as const;
+const FEATURE_SWITCHES = ["lead_response", "reply_draft", "insights", "briefing"] as const;
 
 /** Owners and admins switch the automatic AI features on or off. */
 export async function setFeatureAction(_: ActionState, form: FormData): Promise<ActionState> {

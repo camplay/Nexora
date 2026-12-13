@@ -4,6 +4,9 @@ import type { TenantContext } from "@/server/auth/tenant";
 import { createUserClient } from "@/server/db/server";
 import { approvalsWaiting } from "@/server/services/dashboard";
 import { NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notifications";
+import { aiStatus, type AiStatus } from "@/server/ai/credits";
+import { aiAvailable } from "@/server/ai/gateway";
+import { getAiBalance } from "@/server/ai/wallet";
 
 /**
  * In-app notifications. Rows are created by database triggers (see the notifications
@@ -43,20 +46,21 @@ export async function markRead(tenantId: string, userId: string, id: string | nu
   fail(error);
 }
 
-export type ShellCounts = { notifications: number; texts: number; approvals: number | null };
+export type ShellCounts = { notifications: number; texts: number; approvals: number | null; ai: AiStatus };
 
 /** The small numbers the shell shows: unread notifications, unread texts, approvals waiting. */
 export async function shellCounts(ctx: TenantContext): Promise<ShellCounts> {
   const supabase = await createUserClient();
   const head = { count: "exact" as const, head: true };
-  const [notes, texts, approvals] = await Promise.all([
+  const [notes, texts, approvals, balance] = await Promise.all([
     supabase.from("notifications").select("id", head).eq("tenant_id", ctx.tenant.id).eq("user_id", ctx.profile.id).is("read_at", null),
     supabase.from("conversations").select("id", head).eq("tenant_id", ctx.tenant.id).gt("unread_count", 0),
     roleAtLeast(ctx.role, "staff") ? approvalsWaiting(ctx) : Promise.resolve(null),
+    aiAvailable() ? getAiBalance(ctx.tenant.id) : Promise.resolve(null),
   ]);
   fail(notes.error);
   fail(texts.error);
-  return { notifications: notes.count ?? 0, texts: texts.count ?? 0, approvals };
+  return { notifications: notes.count ?? 0, texts: texts.count ?? 0, approvals, ai: aiStatus(aiAvailable(), balance) };
 }
 
 export async function getMutedKinds(tenantId: string, userId: string): Promise<NotificationKind[]> {

@@ -23,7 +23,7 @@ function known() {
 
 const base: Proposal = {
   type: "task.create", summary: "Call Pat", contactId: null, leadId: null, stageId: null, conversationId: null,
-  title: null, body: null, tags: [], dueInDays: null,
+  title: null, body: null, tags: [], dueInDays: null, serviceId: null, startsAt: null, automation: null,
 };
 const opts = { known: known(), allowed: ["task.create", "contact.note", "lead.move", "sms.send", "contact.update", "reply.draft"] as const, stageIds: new Set([S]), usageId: "u", key: "k", now: 0 };
 
@@ -88,7 +88,7 @@ describe("AI-suggested actions", () => {
   });
 
   it("the schema has every field required for structured outputs", () => {
-    expect(Object.keys(proposalSchema.shape)).toHaveLength(10);
+    expect(Object.keys(proposalSchema.shape)).toHaveLength(13);
   });
 });
 

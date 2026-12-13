@@ -5,6 +5,7 @@ import { createUserClient } from "@/server/db/server";
 import { businessFacts, nowIn } from "@/server/ai/context/business";
 import { dayAgenda } from "@/server/ai/context/records";
 import { runAi } from "@/server/ai/gateway";
+import type { Briefing } from "@/server/ai/prompts/briefing";
 import {
   OPS_ACTIONS, insightsSchema, insightsSystem, opsPlanSchema, opsPlanSystem, reportSchema, reportSystem,
   type Insights, type Report,
@@ -93,7 +94,7 @@ export async function generateReport(ctx: TenantContext, days: InsightPeriod, cl
 export async function listReports(tenantId: string, limit = 20): Promise<ReportRow[]> {
   const supabase = await createUserClient();
   const { data, error } = await supabase.from("ai_reports").select("id, kind, title, period_from, period_to, trigger, created_at")
-    .eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(limit);
+    .eq("tenant_id", tenantId).in("kind", ["insights", "report"]).order("created_at", { ascending: false }).limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as ReportRow[];
 }
@@ -101,9 +102,17 @@ export async function listReports(tenantId: string, limit = 20): Promise<ReportR
 export async function getReport(tenantId: string, id: string): Promise<SavedReport | null> {
   const supabase = await createUserClient();
   const { data, error } = await supabase.from("ai_reports").select("id, kind, title, period_from, period_to, trigger, created_at, body, metrics")
-    .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+    .eq("tenant_id", tenantId).eq("id", id).in("kind", ["insights", "report"]).maybeSingle();
   if (error) throw new Error(error.message);
   return data as SavedReport | null;
+}
+
+/** Today's morning briefing, if one was written (admins; RLS). `since` is local midnight. */
+export async function todaysBriefing(tenantId: string, since: string) {
+  const supabase = await createUserClient();
+  const { data } = await supabase.from("ai_reports").select("id, title, period_from, body, created_at")
+    .eq("tenant_id", tenantId).eq("kind", "briefing").gte("period_from", since).order("period_from", { ascending: false }).limit(1).maybeSingle();
+  return data as { id: string; title: string; period_from: string; body: Briefing; created_at: string } | null;
 }
 
 /** The newest insight cards, for the AI home page. */

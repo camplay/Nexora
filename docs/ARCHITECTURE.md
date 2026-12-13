@@ -71,7 +71,7 @@ Sample data lives only in the isolated Sawtooth demo business (`tenants.is_demo`
 ## Background work
 
 - pg_cron (every minute) calls `/api/jobs/automations` with a secret; Vercel crons run daily backstops for automations, SMS reminders and AI maintenance.
-- Jobs use the service role and SQL functions that re-check tenant state.
+- Jobs use the service role and SQL functions that re-check tenant state. The daily AI job also writes weekly insights (Mondays) and morning briefings (businesses that turn them on).
 
 ## AI
 
@@ -92,3 +92,6 @@ what proposed, approved and ran it.
 | 2026-12-09 | Contact timeline merged in the app from separate RLS reads, with a `(created_at, id)` cursor | No view or new SQL needed; each source keeps its own policy. Microsecond timestamps are compared as strings, not JS Dates, so paging never skips or repeats |
 | 2026-12-13 | Assistant read tools as a second structured pass, not provider tool-use | The model answers or asks for up to 3 lookups in one JSON reply; Nexora runs them as the person (RLS) and asks once more. Each pass goes through `runAi`, so each is reserved and charged before Claude runs, and no provider-specific tool loop can run up cost |
 | 2026-12-13 | Ask Nexora uses a route handler (`/api/ai/ask`), not a Server Action | Two AI passes can take up to 100 seconds; a Server Action would inherit the 60-second limit of whatever page it is called from. Same-origin JSON only |
+| 2026-12-13 | "Needs a look" signals computed on read from existing tables; only dismissals are stored | Rules are cheap capped queries, always current, and need no job or table to keep in sync. A per-person `signal_dismissals` row hides one for the business's day |
+| 2026-12-13 | Morning briefing rides the existing nightly AI job and `ai_reports` | No new cron (Vercel Hobby allows daily crons only); one row per business and local day enforced by a unique index, so a missed or repeated run can't write twice |
+| 2026-12-13 | AI booking capped at approval | Booking changes a customer's day; a person always approves. The handler re-checks the time and the calendar's overlap constraint at run time |

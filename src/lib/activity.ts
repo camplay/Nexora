@@ -30,6 +30,8 @@ const AI_ACTIVITY: Record<string, string> = {
   "lead.move": "Lead moved by AI",
   "sms.send": "Text sent by AI",
   "reply.draft": "Reply drafted by AI",
+  "appointment.book": "Appointment booked by AI",
+  "automation.draft": "Automation drafted by AI",
 };
 
 export function activityTitle(a: ActivityLike, tz: string, now: Date) {

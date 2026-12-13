@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { FOCUS_LABELS, focusFromLocation, type AskFocus } from "@/lib/ask-focus";
 import { cn } from "@/lib/utils";
-import { formatCredits } from "@/server/ai/credits";
+import { AI_STATUS_TEXT, creditHint, formatCredits } from "@/server/ai/credits";
 import { useWorkspaceStatus } from "./workspace-status";
 
 /**
@@ -37,6 +37,9 @@ const AskContext = React.createContext<AskApi | null>(null);
 export function useAskNexora() {
   return React.useContext(AskContext);
 }
+
+/** FEATURES.assistant.typicalCredits (kept here so the panel doesn't load server code). */
+const QUESTION_CREDITS = 15;
 
 const EXAMPLES = ["Who should I follow up with today?", "What's on the calendar tomorrow?", "Which leads haven't heard from us in a week?"];
 const FOCUS_EXAMPLES: Record<AskFocus["kind"], string> = {
@@ -131,6 +134,8 @@ export function AskNexoraProvider({ slug, children }: { slug: string; children: 
       void ask(draft);
     }
   };
+  const ai = status?.counts?.ai ?? null;
+  const blocked = !!ai && ai.state !== "ready";
   const examples = focus && useFocus ? [FOCUS_EXAMPLES[focus.kind], ...EXAMPLES.slice(0, 2)] : EXAMPLES;
 
   return (
@@ -161,7 +166,8 @@ export function AskNexoraProvider({ slug, children }: { slug: string; children: 
                       <button
                         type="button"
                         onClick={() => void ask(e)}
-                        className="w-full rounded-lg border px-3 py-2 text-left text-label transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                        disabled={blocked}
+                        className="w-full disabled:opacity-60 rounded-lg border px-3 py-2 text-left text-label transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                       >
                         {e}
                       </button>
@@ -223,6 +229,7 @@ export function AskNexoraProvider({ slug, children }: { slug: string; children: 
 
           <form
             className="grid gap-2 border-t px-4 py-3"
+            aria-describedby="ask-nexora-cost"
             onSubmit={(e) => {
               e.preventDefault();
               void ask(draft);
@@ -247,10 +254,15 @@ export function AskNexoraProvider({ slug, children }: { slug: string; children: 
                 className="max-h-40 min-h-11 flex-1 resize-none"
                 autoFocus
               />
-              <Button type="submit" size="icon" disabled={busy || !draft.trim()} aria-label="Ask">
+              <Button type="submit" size="icon" disabled={busy || blocked || !draft.trim()} aria-label="Ask">
                 {busy ? <Loader2 className="animate-spin" /> : <ArrowUp />}
               </Button>
             </div>
+            <p id="ask-nexora-cost" className={cn("text-caption", blocked ? "text-foreground" : "text-muted-foreground")}>
+              {blocked
+                ? AI_STATUS_TEXT[ai!.state as Exclude<typeof ai.state, "ready">]
+                : `${creditHint(QUESTION_CREDITS)} a question, a little more when it looks things up.${ai ? ` ${formatCredits(ai.units)} credits left.` : ""}`}
+            </p>
             {thread && (
               <Link href={`/app/${slug}/ai/assistant?t=${thread}`} className="text-caption text-info-ink underline-offset-4 hover:underline" onClick={() => setOpen(false)}>
                 Open this chat in AI

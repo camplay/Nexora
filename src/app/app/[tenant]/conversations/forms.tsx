@@ -76,6 +76,9 @@ export function ReplyForm({ slug, conversationId, phone, disabled, aiDraft }: { 
             <Sparkles className="size-4" aria-hidden /> {drafting ? "Drafting…" : "Draft with AI"}
           </Button>
         )}
+        {aiDraft && conversationId && !drafting && (
+          <span className="text-caption text-muted-foreground">Under 1 credit</span>
+        )}
         <span className="text-caption text-muted-foreground tabular-nums">
           {text.length}/1600{n > 1 ? ` · ${n} texts` : ""}
         </span>

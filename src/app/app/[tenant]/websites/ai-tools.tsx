@@ -57,7 +57,10 @@ export function AiRewriteButton({ fieldName, label, value, onChange }: { fieldNa
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Rewrite with AI</DropdownMenuLabel>
+        <DropdownMenuLabel className="grid gap-0.5">
+          Rewrite with AI
+          <span className="text-caption font-normal text-muted-foreground">About 2 credits</span>
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {!value.trim() ? (
           <DropdownMenuItem onSelect={() => run("write")}>{REWRITE_INSTRUCTIONS.write.label}</DropdownMenuItem>
@@ -124,6 +127,7 @@ export function DescribePhotosButton({ sections, onChange }: { sections: StoredS
     <Button type="button" variant="outline" size="sm" onClick={run} disabled={pending}>
       {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
       {pending ? "Describing photos…" : `Describe ${missing.length} ${missing.length === 1 ? "photo" : "photos"} with AI`}
+      {!pending && <span className="font-normal text-muted-foreground">· under 1 credit each</span>}
     </Button>
   );
 }
@@ -153,7 +157,7 @@ export function SuggestSeoButton({ slug, siteId, pageId, onSuggest }: { slug: st
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
         {pending ? "Thinking…" : "Suggest with AI"}
       </Button>
-      {note && <span role="status" className="text-caption text-muted-foreground">{note}</span>}
+      {note ? <span role="status" className="text-caption text-muted-foreground">{note}</span> : <span className="text-caption text-muted-foreground">About 3 credits</span>}
     </div>
   );
 }

@@ -69,6 +69,7 @@ export function AiSiteForm({ slug, defaultName, defaultSlug, serviceArea }: { sl
       <FormMessage state={state} />
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pendingText="Writing your site…">Build my site with AI</SubmitButton>
+        <span className="text-caption text-muted-foreground">About 140 credits</span>
         <PendingNote />
       </div>
     </form>

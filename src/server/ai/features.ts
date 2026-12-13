@@ -23,7 +23,7 @@ export const FEATURES = {
   field_rewrite: { label: "Rewrite with AI", tier: "standard", maxOutputTokens: 2000, timeoutSeconds: 45, promptVersion: "field_rewrite@2", minRole: "admin", typicalCredits: 2 },
   seo_suggest: { label: "SEO suggestions", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "seo_suggest@2", minRole: "admin", typicalCredits: 3 },
   alt_text: { label: "Photo descriptions", tier: "fast", maxOutputTokens: 500, timeoutSeconds: 30, promptVersion: "alt_text@2", minRole: "admin", typicalCredits: 0.1 },
-  assistant: { label: "AI assistant", tier: "standard", maxOutputTokens: 2500, timeoutSeconds: 50, promptVersion: "assistant@2", minRole: "viewer", typicalCredits: 15 },
+  assistant: { label: "AI assistant", tier: "standard", maxOutputTokens: 2500, timeoutSeconds: 50, promptVersion: "assistant@3", minRole: "viewer", typicalCredits: 15 },
   sales_assist: { label: "Lead next step", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "sales_assist@1", minRole: "staff", typicalCredits: 4 },
   reply_draft: { label: "Reply drafts", tier: "fast", maxOutputTokens: 800, timeoutSeconds: 30, promptVersion: "reply_draft@1", minRole: "staff", typicalCredits: 0.5 },
   lead_response: { label: "New lead response", tier: "standard", maxOutputTokens: 1500, timeoutSeconds: 45, promptVersion: "lead_response@1", minRole: "staff", typicalCredits: 3 },
@@ -31,6 +31,7 @@ export const FEATURES = {
   report: { label: "Business report", tier: "standard", maxOutputTokens: 4000, timeoutSeconds: 55, promptVersion: "report@1", minRole: "admin", typicalCredits: 10 },
   automation_ai: { label: "AI step in automations", tier: "fast", maxOutputTokens: 1200, timeoutSeconds: 25, promptVersion: "automation_ai@1", minRole: "staff", typicalCredits: 0.5 },
   ops_plan: { label: "Plan my day", tier: "fast", maxOutputTokens: 1500, timeoutSeconds: 30, promptVersion: "ops_plan@1", minRole: "staff", typicalCredits: 1 },
+  briefing: { label: "Morning briefing", tier: "fast", maxOutputTokens: 1200, timeoutSeconds: 30, promptVersion: "briefing@1", minRole: "admin", typicalCredits: 1 },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURES;

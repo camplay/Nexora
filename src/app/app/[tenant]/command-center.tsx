@@ -7,9 +7,11 @@ import { roleAtLeast } from "@/server/auth/roles";
 import type { TenantContext } from "@/server/auth/tenant";
 import { formatCredits } from "@/server/ai/credits";
 import type { Insights } from "@/server/ai/prompts/insights";
+import { zonedToIso } from "@/server/ai/prompts/proposals";
 import { aiConfigured, getAiBalance } from "@/server/services/ai";
 import * as aiActions from "@/server/services/ai-actions";
-import { latestInsights } from "@/server/services/ai-insights";
+import { latestInsights, todaysBriefing } from "@/server/services/ai-insights";
+import { localDay } from "@/server/services/signals";
 import { PlanDayCard } from "./ai/plan-day";
 import { ActionCard, STATUS_LABEL, approveLabelFor, canApprove } from "./ai/shared";
 
@@ -24,18 +26,20 @@ const QUESTIONS = ["Who should I follow up with today?", "What's on the calendar
 export async function loadCommandCenter(ctx: TenantContext) {
   const staff = roleAtLeast(ctx.role, "staff");
   const admin = roleAtLeast(ctx.role, "admin");
-  const [balance, settings, open, recent, insights] = await Promise.all([
+  const midnight = zonedToIso(`${localDay(ctx.tenant.timezone)}T00:00`, ctx.tenant.timezone);
+  const [balance, settings, open, recent, insights, briefing] = await Promise.all([
     getAiBalance(ctx.tenant.id),
     staff ? aiActions.getAutonomySettings(ctx.tenant.id) : Promise.resolve(null),
     staff ? aiActions.listOpenActions(ctx.tenant.id, { limit: 50 }) : Promise.resolve([]),
     staff ? aiActions.listRecentActions(ctx.tenant.id, 8) : Promise.resolve([]),
     admin ? latestInsights(ctx.tenant.id) : Promise.resolve(null),
+    admin && midnight ? todaysBriefing(ctx.tenant.id, midnight) : Promise.resolve(null),
   ]);
-  return { balance, settings, open, recent, insights };
+  return { balance, settings, open, recent, insights, briefing };
 }
 
 export function CommandCenterCard({ ctx, data }: { ctx: TenantContext; data: Awaited<ReturnType<typeof loadCommandCenter>> }) {
-  const { balance, settings, open, recent, insights } = data;
+  const { balance, settings, open, recent, insights, briefing } = data;
   const staff = roleAtLeast(ctx.role, "staff");
   const slug = ctx.tenant.slug;
   const base = `/app/${slug}`;
@@ -64,6 +68,22 @@ export function CommandCenterCard({ ctx, data }: { ctx: TenantContext; data: Awa
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5 [&>*]:min-w-0">
+        {briefing && (
+          <section aria-labelledby="cc-briefing" className="grid gap-2">
+            <h3 id="cc-briefing" className="text-label font-semibold">This morning</h3>
+            <p className="text-body">{briefing.body.headline}</p>
+            {briefing.body.points.length > 0 && (
+              <ul className="grid list-disc gap-1 pl-5 text-label">
+                {briefing.body.points.map((p, i) => (
+                  <li key={i}>
+                    {p.path ? <Link className="underline-offset-4 hover:underline" href={`${base}${p.path}`}>{p.text}</Link> : p.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
         {on && <AskNexoraPrompts questions={QUESTIONS} />}
 
         {staff && (
