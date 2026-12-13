@@ -20,7 +20,7 @@ export interface NavGroup {
  */
 export const workspaceNav: NavGroup[] = [
   {
-    items: [{ segment: "", label: "Overview", icon: "overview", description: "Your business at a glance." }],
+    items: [{ segment: "", label: "Command Center", icon: "overview", description: "Today's work, what AI lined up for you, and how the business is doing." }],
   },
   {
     label: "Customers",

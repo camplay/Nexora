@@ -199,3 +199,13 @@ export function formatDay(iso: string, timeZone: string, now = new Date()) {
 export function formatDateTime(iso: string, timeZone: string, now = new Date()) {
   return `${formatDay(iso, timeZone, now)}, ${new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(iso))}`;
 }
+
+/** PostgREST filter matching a name, email or phone, or null for an empty search. */
+export function contactSearchFilter(input: string) {
+  const q = cleanSearch(input);
+  if (!q) return null;
+  const digits = q.replace(/\D/g, "");
+  const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`];
+  if (digits.length >= 3) ors.push(`phone.like.%${digits}%`);
+  return ors.join(",");
+}

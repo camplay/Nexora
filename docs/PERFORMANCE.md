@@ -105,6 +105,14 @@ Measured the same way after Milestone 2.
 - **Database:** the top bar counts are one Server Action with three count queries (`head: true`, so no rows come back). The contact timeline reads activities and texts in parallel, at most 30 of each per page, and reuses the follow-ups the page already loads. The contacts list now reads 50 rows per page instead of up to 200.
 - Website editor screens stay at 304 to 318 KB, still over the 300 KB dashboard budget but inside the 330 KB editor budget.
 
+## Milestone 3 (Command Center home, Ask Nexora)
+
+- **Dashboard screens +2 to +4 KB:** the Ask Nexora panel (in the shell, so on every business screen). Its answers come from a route handler; nothing extra loads until it is opened.
+- **Command Center home 287 → 292 KB:** the AI card (approve or dismiss forms, plan my day). The approve form and plan my day were split out of the large AI forms module so other screens don't carry it.
+- **Conversations 257 → 261 KB, contact page 295 → 298 KB:** inline approval cards.
+- **Database:** the home's AI card adds five parallel reads (balance, settings, open and recent actions, latest insight), in its own Suspense boundary so it never holds up today's schedule. Inline cards add two reads, only for staff and up.
+- **AI cost:** a question that needs a lookup is two AI requests (each reserved and charged separately). Most questions are answered in one.
+
 ## Known opportunities (next milestones)
 
 - zod is still in most dashboard screens (31 KB gz) because client forms validate with the shared schemas. Worth it for forms; split constants out of `src/lib/*.ts` where a component only needs labels.

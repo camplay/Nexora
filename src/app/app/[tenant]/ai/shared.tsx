@@ -6,8 +6,9 @@ import { canApprove, describeParams, EDITABLE_FIELD, isRunnable } from "@/lib/ai
 import { formatDateTime } from "@/lib/crm";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { roleAtLeast, type MemberRole } from "@/server/auth/roles";
-import type { ActionRow, ActionStatus, ActionTypeSetting } from "@/server/services/ai-actions";
-import { DecideForm } from "./forms";
+import type { TenantContext } from "@/server/auth/tenant";
+import { getAutonomySettings, listOpenActions, type ActionRow, type ActionStatus, type ActionTypeSetting } from "@/server/services/ai-actions";
+import { DecideForm } from "./decide-form";
 
 export const AI_PLANNED = ["suggested actions", "approvals", "AI activity", "usage and credits", "autonomy settings"];
 
@@ -48,6 +49,36 @@ export function triggerText(a: Pick<ActionRow, "proposed_by" | "trigger_type">) 
 }
 
 export { canApprove };
+
+/** Button wording: advisory suggestions are "done", drafts are "kept", the rest approved. */
+export function approveLabelFor(a: Pick<ActionRow, "action_type" | "mode">) {
+  if (a.action_type === "reply.draft") return "Keep draft";
+  return a.mode === "advisory" ? "Do it" : "Approve";
+}
+
+/**
+ * Waiting AI suggestions and approvals about one customer, shown where that customer lives
+ * (their page, their conversation). Staff and up only; nothing renders when there are none.
+ */
+export async function InlineActions({ ctx, contactId, title = "Waiting on you" }: { ctx: TenantContext; contactId: string; title?: string }) {
+  if (!roleAtLeast(ctx.role, "staff")) return null;
+  const [open, settings] = await Promise.all([
+    listOpenActions(ctx.tenant.id, { contactId, limit: 10 }),
+    getAutonomySettings(ctx.tenant.id),
+  ]);
+  const types = new Map(settings.types.map((t) => [t.key, t]));
+  const shown = open.filter((a) => a.mode === "advisory" || canApprove(ctx.role, types.get(a.action_type)));
+  if (shown.length === 0) return null;
+  return (
+    <section aria-label={title} className="grid gap-3 rounded-xl border border-warning/40 bg-warning-subtle/50 p-3">
+      <h2 className="flex items-center gap-2 text-label font-semibold"><StatusBadge tone="active">AI</StatusBadge> {title}</h2>
+      {shown.map((a) => (
+        <ActionCard key={a.id} action={a} type={types.get(a.action_type)} slug={ctx.tenant.slug} timeZone={ctx.tenant.timezone}
+          role={ctx.role} canWrite={ctx.canWrite} approveLabel={approveLabelFor(a)} />
+      ))}
+    </section>
+  );
+}
 
 /** One AI action, with its details, and the approve/dismiss form when it is waiting. */
 export function ActionCard({

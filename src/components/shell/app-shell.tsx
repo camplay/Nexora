@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandMenu } from "./command-menu";
+import { AskNexoraProvider } from "./ask-nexora";
 import { WorkspaceStatusProvider } from "./workspace-status";
 import { MobileTabBar } from "./mobile-tab-bar";
 import type { NavGroup, NavItem } from "./nav-config";
@@ -35,7 +36,13 @@ export function AppShell(props: AppShellProps) {
   return (
     <ShellProvider>
       <TooltipProvider>
-        {slug ? <WorkspaceStatusProvider slug={slug}>{frame}</WorkspaceStatusProvider> : frame}
+        {slug ? (
+          <WorkspaceStatusProvider slug={slug}>
+            <AskNexoraProvider slug={slug}>{frame}</AskNexoraProvider>
+          </WorkspaceStatusProvider>
+        ) : (
+          frame
+        )}
       </TooltipProvider>
     </ShellProvider>
   );

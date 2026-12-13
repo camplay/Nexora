@@ -52,7 +52,8 @@ export async function decideActionAction(_: ActionState, form: FormData): Promis
     }
 
     const status = await aiActions.decideAction(id, approve, edited, approve ? null : str(form, "reason").trim() || null);
-    revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
+    // Cards also show on the Command Center home and on customer and conversation pages.
+    revalidatePath(`/app/${ctx.tenant.slug}`, "layout");
     if (status === "expired") return { error: "This expired before anyone approved it." };
     if (!approve) return { ok: true, message: "Dismissed." };
     if (action.action_type === "reply.draft") {
@@ -130,7 +131,7 @@ export async function askAssistantAction(_: ActionState, form: FormData): Promis
     if (question.length > 2000) return { error: "Keep questions under 2,000 characters.", fieldErrors: { question: "Too long." } };
     const thread = z.uuid().safeParse(form.get("thread"));
     const click = z.uuid().safeParse(form.get("click"));
-    const id = await aiAssistant.askAssistant(ctx, thread.success ? thread.data : null, question, click.success ? click.data : crypto.randomUUID());
+    const { threadId: id } = await aiAssistant.askAssistant(ctx, thread.success ? thread.data : null, question, click.success ? click.data : crypto.randomUUID());
     revalidatePath(`/app/${ctx.tenant.slug}/ai`, "layout");
     target = `/app/${ctx.tenant.slug}/ai/assistant?t=${id}`;
   } catch (e) {

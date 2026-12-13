@@ -29,6 +29,14 @@ purchases wait on the LLC. Credits can be granted by hand from /admin.
 5. **Proactive signals.** A rules pass (no AI cost) finds: new lead not contacted in N hours, unread text older than N hours, missed appointment with no follow-up, automation failing repeatedly, metric moved more than a threshold. Signals are de-duplicated per record and day, ranked, and capped per business per day. AI only writes the wording when the business has background AI on.
 6. **Usage enforcement in the UI.** Show remaining credits and what a request will cost before it runs (estimate exists in `server/ai/estimate.ts`).
 
+## Built in Milestone 3 (2026-12-13)
+
+- **Command Center home** (`/app/<slug>`): the AI card in `app/app/[tenant]/command-center.tsx` shows Ask Nexora, what is waiting for this person (approvals they may give first, then suggestions), plan my day, the latest insight (admins) and recent AI activity. Viewers see only Ask Nexora.
+- **Ask Nexora** (`components/shell/ask-nexora.tsx`, `POST /api/ai/ask`): a side panel from the top bar or ⌘K ("Ask Nexora: …"). It sends the record on screen (`lib/ask-focus.ts`: contact, conversation or appointment), which the server reads again as the person and adds as "On screen now". Answers are saved as ordinary AI chats.
+- **Read tools** (`server/ai/tools/`): `find_customers`, `customer_details`, `leads`, `appointments`, `conversations` (staff+), `overdue_tasks`, `metrics` (admins; also enforced in SQL). The first pass may ask for up to 3; each tool validates its own arguments with a strict schema, runs a capped query with the person's client, and adds `[kind:id]` references so answers can link only to returned records. A lookup that fails or isn't allowed becomes a note, never an error.
+- **Inline approvals**: waiting actions about a customer show on their page and in their conversation (`InlineActions` in `app/app/[tenant]/ai/shared.tsx`).
+- Not yet: new write action types (book appointment, draft automation) move to Milestone 4, since they need SQL rows and a live AI test.
+
 ## Permission model (unchanged, restated)
 
 - The server decides. The UI hides buttons, but `ai_actions` rows are created and executed only by SQL functions that check role, mode, daily limit, expiry and business status.

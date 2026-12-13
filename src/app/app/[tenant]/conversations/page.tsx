@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, MessageSquare, Plus, Settings2 } from "lucide-react";
@@ -14,6 +15,7 @@ import { twilioConfigured } from "@/server/integrations/twilio";
 import * as messaging from "@/server/services/messaging";
 import { aiConfigured } from "@/server/services/ai";
 import { NewTextForm, ReplyForm } from "./forms";
+import { InlineActions } from "../ai/shared";
 
 // "Draft with AI" runs one AI request.
 export const maxDuration = 60;
@@ -143,6 +145,12 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
               <NewTextForm slug={slug} defaultPhone={phoneParam ? formatPhone(phoneParam) : undefined} />
             </Card>
           ) : selected ? (
+            <div className="grid min-w-0 content-start gap-4">
+            {selected.contact && (
+              <Suspense fallback={null}>
+                <InlineActions ctx={ctx} contactId={selected.contact.id} title="AI suggestions for this customer" />
+              </Suspense>
+            )}
             <Card className="min-w-0 gap-0 py-0">
               <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
                 <Button asChild variant="ghost" size="icon" className="lg:hidden"><Link href={base} aria-label="All conversations"><ArrowLeft className="size-4" aria-hidden /></Link></Button>
@@ -179,6 +187,7 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
                 <div className="border-t p-4"><ReplyForm slug={slug} conversationId={selected.id} aiDraft={aiDraft} /></div>
               )}
             </Card>
+            </div>
           ) : (
             <Card className="hidden place-items-center p-10 text-label text-muted-foreground lg:grid">Pick a conversation.</Card>
           )}

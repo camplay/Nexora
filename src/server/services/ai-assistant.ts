@@ -3,11 +3,13 @@ import { roleAtLeast } from "@/server/auth/roles";
 import type { TenantContext } from "@/server/auth/tenant";
 import { createUserClient } from "@/server/db/server";
 import { proposeAction, type ProposeResult } from "@/server/ai/actions/execute";
-import { businessFacts, nowIn } from "@/server/ai/context/business";
-import { businessSnapshot, conversationTranscript, customerDossier, type KnownRecords } from "@/server/ai/context/records";
+import { businessFacts, nowIn, when } from "@/server/ai/context/business";
+import { businessSnapshot, conversationTranscript, customerDossier, name, ref, type KnownRecords } from "@/server/ai/context/records";
+import { runLookups, toolGuide, type Lookup } from "@/server/ai/tools/read-tools";
+import type { AskFocus } from "@/lib/ask-focus";
 import { runAi } from "@/server/ai/gateway";
 import {
-  ASSISTANT_ACTIONS, SALES_ACTIONS, assistantContent, assistantSchema, assistantSystem, replySchema, replySystem, salesSchema, salesSystem,
+  ASSISTANT_ACTIONS, SALES_ACTIONS, assistantContent, assistantFirstSchema, assistantSchema, assistantSystem, replySchema, replySystem, salesSchema, salesSystem,
 } from "@/server/ai/prompts/business-ai";
 import { toProposal, type Proposal } from "@/server/ai/prompts/proposals";
 import type { RunnableAction } from "@/lib/ai-actions";
@@ -108,10 +110,63 @@ export async function deleteThread(tenantId: string, threadId: string) {
 }
 
 /**
- * Asks the assistant a question in a chat (a new one if threadId is null). The question is
- * saved first, so it stays even if AI can't answer. Returns the chat id.
+ * The record the person is looking at, as an extra context section. Read with their own
+ * client, so a record they can't see adds nothing. Conversations are for staff and up.
  */
-export async function askAssistant(ctx: TenantContext, threadId: string | null, question: string, clickId: string) {
+async function focusSection(
+  supabase: Awaited<ReturnType<typeof createUserClient>>,
+  ctx: TenantContext,
+  focus: AskFocus | null,
+  known: KnownRecords,
+) {
+  if (!focus) return "";
+  const tz = ctx.tenant.timezone;
+  const tenantId = ctx.tenant.id;
+  const merge = (k: KnownRecords) => { for (const [id, v] of k) known.set(id, v); };
+  if (focus.kind === "contact") {
+    const d = await customerDossier(supabase, tenantId, focus.id, tz);
+    if (!d) return "";
+    merge(d.known);
+    return `## On screen now: this customer\n${d.text}`;
+  }
+  if (focus.kind === "conversation") {
+    if (!roleAtLeast(ctx.role, "staff")) return "";
+    const c = await conversationTranscript(supabase, tenantId, focus.id, tz);
+    if (!c) return "";
+    known.set(focus.id, { kind: "conversation", label: "This conversation" });
+    let extra = "";
+    if (c.contactId) {
+      const d = await customerDossier(supabase, tenantId, c.contactId, tz);
+      if (d) { merge(d.known); extra = `\n\n${d.text}`; }
+    }
+    return `## On screen now: this text conversation [conversation:${focus.id}]\n${c.text}${extra}`;
+  }
+  const { data: a } = await supabase.from("appointments")
+    .select("id, service_name, starts_at, ends_at, status, contact:contacts(id, name)")
+    .eq("tenant_id", tenantId).eq("id", focus.id).maybeSingle();
+  if (!a) return "";
+  const c = a.contact as unknown as { id: string; name: string } | null;
+  const lines = [
+    `## On screen now: this appointment ${ref(known, "appointment", a.id as string, String(a.service_name))}`,
+    `${a.service_name}, ${when(a.starts_at as string, tz)} to ${when(a.ends_at as string, tz)}, ${a.status}`,
+    c ? `Customer: ${ref(known, "contact", c.id, c.name)} ${name(c.name)}` : "",
+  ].filter(Boolean);
+  if (c) {
+    const d = await customerDossier(supabase, tenantId, c.id, tz);
+    if (d) { merge(d.known); lines.push("", d.text); }
+  }
+  return lines.join("\n");
+}
+
+export type AskResult = { threadId: string; answer: string; links: ChatLink[]; actions: { id: string; summary: string; status: string }[]; credits: number };
+
+/**
+ * Asks the assistant a question in a chat (a new one if threadId is null). The question is
+ * saved first, so it stays even if AI can't answer. If the record on screen is passed, it is
+ * added as context. The first pass may ask for up to 3 read lookups (run as this person, so
+ * RLS applies); the answer then comes from a second, separately charged pass.
+ */
+export async function askAssistant(ctx: TenantContext, threadId: string | null, question: string, clickId: string, focus: AskFocus | null = null): Promise<AskResult> {
   const supabase = await createUserClient();
   const tenantId = ctx.tenant.id;
   let thread = threadId;
@@ -129,28 +184,58 @@ export async function askAssistant(ctx: TenantContext, threadId: string | null, 
     businessFacts(supabase, tenantId),
     businessSnapshot(supabase, tenantId, ctx.tenant.timezone, question, { conversations: roleAtLeast(ctx.role, "staff") }),
   ]);
-  const r = await runAi(user(ctx), "assistant", {
-    system: assistantSystem(facts.name, canAct),
-    content: assistantContent({ facts: facts.text, now: nowIn(ctx.tenant.timezone), context: snap.text, history, question }),
-    schema: assistantSchema,
+  const known = snap.known;
+  const onScreen = await focusSection(supabase, ctx, focus, known);
+  const context = onScreen ? `${onScreen}\n\n${snap.text}` : snap.text;
+  const base = { facts: facts.text, now: nowIn(ctx.tenant.timezone), context, history, question };
+
+  const first = await runAi(user(ctx), "assistant", {
+    system: assistantSystem(facts.name, canAct, toolGuide(ctx.role)),
+    content: assistantContent(base),
+    schema: assistantFirstSchema,
     idempotencyKey: `assistant:${clickId}`,
   });
+  let r: { data: { answer: string; links: { id: string; label: string }[]; actions: Proposal[] }; usageId: string; creditUnits: number } = first;
+  let credits = first.creditUnits;
+  const lookups: Lookup[] = first.data.lookups ?? [];
+  if (lookups.length > 0) {
+    const results = await runLookups({ db: supabase, tenantId, timezone: ctx.tenant.timezone, role: ctx.role, known }, lookups);
+    const second = await runAi(user(ctx), "assistant", {
+      system: assistantSystem(facts.name, canAct),
+      content: assistantContent({ ...base, lookups: results }),
+      schema: assistantSchema,
+      idempotencyKey: `assistant:${clickId}:2`,
+    });
+    r = second;
+    credits += second.creditUnits;
+  }
+
   const stageIds = new Set<string>();
   const { data: stages } = await supabase.from("pipeline_stages").select("id").eq("tenant_id", tenantId);
   for (const s of stages ?? []) stageIds.add(s.id as string);
-  const proposed = canAct ? await proposeAll(ctx, r.data.actions, { known: snap.known, allowed: ASSISTANT_ACTIONS, stageIds, usageId: r.usageId }) : [];
+  const proposed = canAct ? await proposeAll(ctx, r.data.actions, { known, allowed: ASSISTANT_ACTIONS, stageIds, usageId: r.usageId }) : [];
+  const answer = r.data.answer.trim() || "I couldn't find an answer in your data.";
+  const links = linksFor(ctx.tenant.slug, known, r.data.links);
+  const actionIds = proposed.flatMap((p) => (p.id ? [p.id] : []));
   const { error: aErr } = await supabase.from("ai_messages").insert({
     tenant_id: tenantId,
     thread_id: thread,
     role: "assistant",
-    body: r.data.answer.trim() || "I couldn't find an answer in your data.",
-    links: linksFor(ctx.tenant.slug, snap.known, r.data.links),
-    action_ids: proposed.flatMap((p) => (p.id ? [p.id] : [])),
-    credit_units: r.creditUnits,
+    body: answer,
+    links,
+    action_ids: actionIds,
+    credit_units: credits,
   });
   if (aErr) throw new Error(aErr.message);
   await supabase.from("ai_threads").update({ updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("id", thread);
-  return thread;
+  const byId = await actionsById(tenantId, actionIds);
+  return {
+    threadId: thread,
+    answer,
+    links,
+    actions: actionIds.flatMap((id) => { const a = byId.get(id); return a ? [{ id, summary: a.summary, status: a.status }] : []; }),
+    credits,
+  };
 }
 
 /** The actions behind a chat's answers, for showing their status next to them. */
