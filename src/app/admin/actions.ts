@@ -11,8 +11,13 @@ import { errorMessage, fieldErrors, formToObject } from "@/server/actions";
 import * as aiAdmin from "@/server/services/ai-admin";
 import { createInvitation } from "@/server/services/invitations";
 import { revalidateTenantSites } from "@/server/services/sites";
+import { deleteTenantMedia } from "@/server/integrations/tenant-cleanup";
+import { disconnectDomain, vercelDomainsConfigured } from "@/server/services/vercel-domains";
+import { revalidateTag } from "next/cache";
+import { siteKeyTag, siteTag, sitesDomain } from "@/site-engine/data";
 import {
   createTenant,
+  deleteTenant,
   getTenantById,
   setTenantStatus,
   startImpersonation,
@@ -89,6 +94,42 @@ export async function setTenantStatusAction(_: ActionState, form: FormData): Pro
   revalidatePath("/admin");
   const verb = parsed.data.status === "active" ? "reactivated" : parsed.data.status;
   return { ok: true, message: `Business ${verb}.` };
+}
+
+export async function deleteTenantAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requirePlatformAdmin();
+  const tenantId = z.uuid().safeParse(form.get("tenantId"));
+  if (!tenantId.success) return { error: "That business wasn't found." };
+  const tenant = await getTenantById(tenantId.data);
+  if (!tenant) return { error: "That business wasn't found." };
+  const confirm = String(form.get("confirmSlug") ?? "").trim().toLowerCase();
+  if (confirm !== tenant.slug) {
+    return { error: "Type the business's address exactly to confirm.", fieldErrors: { confirmSlug: `Type ${tenant.slug} to confirm.` } };
+  }
+  let gone;
+  try {
+    gone = await deleteTenant(tenant.id, confirm);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  // The business is gone; the rest is clean-up. Anything that fails is listed for doing by hand.
+  const leftovers: string[] = [];
+  const sd = sitesDomain();
+  for (const s of gone.sites) {
+    revalidateTag(siteTag(s.id), { expire: 0 });
+    for (const k of [s.slug, ...(sd ? [`${s.slug}.${sd}`] : [])]) revalidateTag(siteKeyTag(k), { expire: 0 });
+  }
+  for (const host of gone.hostnames) {
+    revalidateTag(siteKeyTag(host), { expire: 0 });
+    if (!vercelDomainsConfigured()) { leftovers.push(`domain ${host} in Vercel`); continue; }
+    try { await disconnectDomain(host); } catch { leftovers.push(`domain ${host} in Vercel`); }
+  }
+  try { await deleteTenantMedia(gone.id); } catch { leftovers.push("uploaded images in Supabase Storage (site-media/" + gone.id + ")"); }
+  revalidatePath("/admin");
+  revalidatePath("/admin/tenants");
+  const q = new URLSearchParams({ deleted: gone.name });
+  if (leftovers.length) q.set("leftover", leftovers.join("; "));
+  redirect(`/admin/tenants?${q}`);
 }
 
 export async function inviteMemberAction(_: ActionState, form: FormData): Promise<ActionState> {

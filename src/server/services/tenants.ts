@@ -59,6 +59,17 @@ export async function setTenantStatus(tenantId: string, status: TenantStatus, re
   if (error) throw new Error(friendlyDbError(error.message));
 }
 
+export type DeletedTenant = { id: string; name: string; slug: string; sites: { id: string; slug: string }[]; hostnames: string[] };
+
+/** Platform admins only (checked in the database): deletes a business and everything in it. */
+export async function deleteTenant(tenantId: string, confirmSlug: string): Promise<DeletedTenant> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.rpc("admin_delete_tenant", { p_tenant: tenantId, p_confirm: confirmSlug });
+  if (error?.message.includes("confirmation")) throw new Error("Type the business's address exactly to confirm.");
+  if (error) throw new Error(friendlyDbError(error.message));
+  return data as DeletedTenant;
+}
+
 export async function updateTenantBasics(tenantId: string, values: { name: string; industry: string | null; timezone: string }) {
   const supabase = await createUserClient();
   const { error, count } = await supabase.from("tenants").update(values, { count: "exact" }).eq("id", tenantId);
