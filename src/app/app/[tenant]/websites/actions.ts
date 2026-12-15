@@ -308,6 +308,43 @@ export async function setSiteEditingAction(_: ActionState, form: FormData): Prom
   }
 }
 
+// ---------------------------------------------------------------- custom designs (Nexora admins)
+
+const MAX_CUSTOM_HTML = 2_000_000;
+
+/** Puts a complete HTML document on a page in place of its blocks, or removes it. Publishing makes it live. */
+export async function saveCustomDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { ctx, site } = await siteContext(form);
+    if (!ctx.profile.is_platform_admin) throw new ForbiddenError("Only Nexora staff can change custom designs.");
+    const pageId = z.uuid({ message: "Pick a page." }).safeParse(form.get("pageId"));
+    if (!pageId.success) return { error: "Pick a page.", fieldErrors: { pageId: "Pick a page." } };
+    if (form.get("remove") === "true") {
+      await sites.savePageCustomHtml(site.id, pageId.data, null);
+      revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+      return { ok: true, message: "Custom design removed. Publish to switch the live page back to its blocks." };
+    }
+    const file = form.get("file");
+    let html = String(form.get("html") ?? "");
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_CUSTOM_HTML) return { error: "That file is over 2 MB.", fieldErrors: { file: "That file is over 2 MB." } };
+      html = await file.text();
+    }
+    html = html.trim();
+    if (!html) return { error: "Upload an .html file or paste the page's HTML.", fieldErrors: { html: "Upload an .html file or paste the page's HTML." } };
+    if (new TextEncoder().encode(html).length > MAX_CUSTOM_HTML) return { error: "That page is over 2 MB.", fieldErrors: { html: "That page is over 2 MB." } };
+    if (!/<html[\s>]/i.test(html) || !/<body[\s>]/i.test(html)) {
+      return { error: "Use a complete page, with <html> and <body> tags.", fieldErrors: { html: "Use a complete page, with <html> and <body> tags." } };
+    }
+    await sites.savePageCustomHtml(site.id, pageId.data, html);
+    await auditIfImpersonating(ctx, "site.custom_design_saved", "page", pageId.data);
+    revalidatePath(`${base(ctx)}/${site.id}`, "layout");
+    return { ok: true, message: "Custom design saved. Preview it, then publish to put it live." };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
 // ---------------------------------------------------------------- domains (Nexora admins)
 
 async function adminSiteContext(form: FormData) {

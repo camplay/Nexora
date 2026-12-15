@@ -40,6 +40,8 @@ export type PageRow = {
   show_in_nav: boolean;
   position: number;
   sections: StoredSection[];
+  /** A full HTML document served instead of the blocks (custom designs; platform admins only). */
+  custom_html: string | null;
   published_version_id: string | null;
   updated_at: string;
 };
@@ -47,7 +49,7 @@ export type DomainDetail = { message?: string; records?: { type: string; name: s
 export type DomainRow = { id: string; site_id: string; hostname: string; is_primary: boolean; status: "pending" | "active" | "failed"; status_detail: DomainDetail; verified_at: string | null; created_at: string };
 
 const SITE_COLUMNS = "id, tenant_id, name, slug, status, theme, settings, published_theme, published_settings, published_at, updated_at, editing";
-const PAGE_COLUMNS = "id, site_id, path, title, seo, noindex, show_in_nav, position, sections, published_version_id, updated_at";
+const PAGE_COLUMNS = "id, site_id, path, title, seo, noindex, show_in_nav, position, sections, custom_html, published_version_id, updated_at";
 
 function fail(error: { message: string } | null) {
   if (error) throw new Error(friendlyDbError(error.message));
@@ -91,7 +93,7 @@ export async function listPages(siteId: string) {
 /** True when a page's draft matches its published snapshot (both come from jsonb, so key order matches). */
 function sameContent(p: PageRow, live: Record<string, unknown>) {
   const j = (v: unknown) => JSON.stringify(v ?? null);
-  return p.title === live.title && j(p.seo) === j(live.seo) && Boolean(p.noindex) === Boolean(live.noindex) && j(p.sections) === j(live.sections);
+  return p.title === live.title && j(p.seo) === j(live.seo) && Boolean(p.noindex) === Boolean(live.noindex) && j(p.sections) === j(live.sections) && (p.custom_html ?? null) === ((live.customHtml as string | undefined) ?? null);
 }
 
 export async function getPage(siteId: string, pageId: string) {
@@ -180,6 +182,13 @@ export async function updatePageDetails(siteId: string, pageId: string, input: {
 export async function savePageSections(siteId: string, pageId: string, sections: StoredSection[]) {
   const supabase = await createUserClient();
   const { error } = await supabase.from("pages").update({ sections }).eq("site_id", siteId).eq("id", pageId);
+  fail(error);
+}
+
+/** Sets or clears a page's custom design. The database only lets platform admins do this. */
+export async function savePageCustomHtml(siteId: string, pageId: string, html: string | null) {
+  const supabase = await createUserClient();
+  const { error } = await supabase.from("pages").update({ custom_html: html }).eq("site_id", siteId).eq("id", pageId);
   fail(error);
 }
 

@@ -15,7 +15,7 @@ import { parseSettings } from "@/site-engine/settings";
 import { FONT_CHOICES, parseTheme } from "@/site-engine/theme";
 import { siteReadiness } from "@/site-engine/readiness";
 import { ReadinessCard } from "../readiness-card";
-import { AddDomainForm, AddPageForm, DeleteSiteForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
+import { AddDomainForm, AddPageForm, CustomDesignForm, DeleteSiteForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
 import { liveUrl, previewUrl, SITE_STATUS } from "../urls";
 
 export const metadata: Metadata = { title: "Website" };
@@ -97,6 +97,7 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
                     <TableCell className="text-muted-foreground">/{p.path}</TableCell>
                     <TableCell>
                       {!p.published_version_id ? <StatusBadge>Not live yet</StatusBadge> : p.hasUnpublishedChanges ? <StatusBadge tone="warning">Changes not live yet</StatusBadge> : <StatusBadge tone="success">Live</StatusBadge>}
+                      {p.custom_html && <span className="ml-2 text-caption text-muted-foreground">Custom design</span>}
                       {!p.show_in_nav && <span className="ml-2 text-caption text-muted-foreground">Not in menu</span>}
                     </TableCell>
                     <TableCell>
@@ -139,6 +140,21 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
               <CardDescription>Only Nexora staff see this. Choose how much the business can change on this website.</CardDescription>
             </CardHeader>
             <CardContent><SiteEditingControl slug={slug} siteId={site.id} editing={site.editing} /></CardContent>
+          </Card>
+        )}
+
+        {ctx.profile.is_platform_admin && ctx.canWrite && (
+          <Card id="custom-design" className="scroll-mt-20">
+            <CardHeader>
+              <CardTitle>Custom design</CardTitle>
+              <CardDescription>
+                Only Nexora staff see this. Serve a complete hand-built page instead of a page&apos;s blocks, exactly as designed. The page&apos;s
+                booking widget can use this business&apos;s Nexora booking, and visits count in Analytics. Publish to put changes live.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <CustomDesignForm slug={slug} siteId={site.id} pages={pages.map((p) => ({ id: p.id, title: p.title, path: p.path, custom: p.custom_html !== null }))} />
+            </CardContent>
           </Card>
         )}
 
