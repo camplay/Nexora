@@ -12,13 +12,17 @@ type Point = { day: string; value: number };
  * anyone who prefers it.
  */
 export function DayColumns({
-  data, label, format = (n) => n.toLocaleString("en-US"), className,
+  data, label, unit = "count", className,
 }: {
   data: Point[];
   label: string;
-  format?: (n: number) => string;
+  /** How to show values. A string, not a function, because server pages render this chart. */
+  unit?: "count" | "money";
   className?: string;
 }) {
+  const format = unit === "money"
+    ? (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`
+    : (n: number) => n.toLocaleString("en-US");
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(0, ...data.map((d) => d.value));
   const top = niceMax(max);
