@@ -34,8 +34,8 @@ export function SidebarContent({
 }: SidebarContentProps) {
   const { toggleCollapsed } = useShell();
   return (
-    <div className="flex h-full flex-col">
-      <div className={cn("flex h-14 shrink-0 items-center justify-between px-4", iconOnly && "justify-center px-0")}>
+    <div className="relative flex h-full flex-col bg-[linear-gradient(180deg,color-mix(in_oklab,var(--sidebar)_96%,var(--brand-teal)),var(--sidebar)_15rem)]">
+      <div className={cn("flex h-[4.25rem] shrink-0 items-center justify-between border-b border-sidebar-border/70 px-4", iconOnly && "justify-center px-0")}>
         <Link
           href={workspace.basePath}
           onClick={onNavigate}
@@ -62,13 +62,13 @@ export function SidebarContent({
         )}
       </div>
 
-      <div className={cn("px-3 pb-2", iconOnly && "flex justify-center px-0")}>
-        <div className={cn("rounded-lg border border-sidebar-border p-2", iconOnly && "border-0 p-0")}>
+      <div className={cn("px-3 pb-3 pt-3", iconOnly && "flex justify-center px-0")}>
+        <div className={cn("rounded-xl border border-sidebar-border/80 bg-background/45 p-2 shadow-xs", iconOnly && "border-0 p-0")}>
           <WorkspaceBadge workspace={workspace} iconOnly={iconOnly} />
         </div>
       </div>
 
-      <nav aria-label="Main" className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2">
+      <nav aria-label="Main" className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3">
         {nav.map((group, i) => (
           <div key={group.label ?? i} className={cn("flex flex-col gap-0.5", i > 0 && "mt-5", iconOnly && "items-center")}>
             {group.label &&
@@ -90,7 +90,7 @@ export function SidebarContent({
         ))}
       </nav>
 
-      <div className={cn("flex flex-col gap-0.5 border-t border-sidebar-border px-3 py-3", iconOnly && "items-center")}>
+      <div className={cn("flex flex-col gap-1 border-t border-sidebar-border/80 bg-background/25 px-3 py-3", iconOnly && "items-center")}>
         {footerNav.map((item) => (
           <SidebarNavLink key={item.segment} item={item} basePath={workspace.basePath} iconOnly={iconOnly} onNavigate={onNavigate} />
         ))}

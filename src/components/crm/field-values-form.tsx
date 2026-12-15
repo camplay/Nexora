@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { formatValue, type CustomField, type CustomValues, type FieldEntity } from "@/lib/custom-fields";
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
+  "h-10 w-full rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
 
 /** A customer's or lead's own fields: read-only list, or a form for people who may edit. */
 export function FieldValuesForm({ slug, entity, id, fields, values, editable }: {

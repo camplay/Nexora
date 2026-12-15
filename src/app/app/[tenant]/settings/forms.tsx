@@ -7,7 +7,7 @@ import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/
 import { changeRoleAction, inviteStaffAction, removeMemberAction, saveBusinessAction, setAiEnabledAction, saveNotificationPrefsAction } from "./actions";
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
+  "h-10 w-full rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
 
 export function BusinessForm({ slug, name, profile, editable }: { slug: string; name: string; profile: Record<string, string | null> | null; editable: boolean }) {
   const [state, action] = useActionState<ActionState, FormData>(saveBusinessAction, {});
