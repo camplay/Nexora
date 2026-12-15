@@ -115,5 +115,19 @@ select nx_rep.expect((select (select sum((d ->> 'won_cents')::int) from jsonb_ar
 select nx_rep.expect((select exists (select 1 from jsonb_array_elements(t -> 'pipeline') s where s ->> 'kind' = 'won' and (s ->> 'count')::int = 1) from r_trends), 'Pipeline snapshot by stage');
 
 reset role;
+-- A flood of made-up paths stops adding rows at 2,000 per site and day; known rows keep counting.
+insert into public.site_page_views (tenant_id, site_id, day, path, source, medium, campaign, views)
+select s.tenant_id, s.id, v.day, '/junk-' || g, '', '', '', 1
+from public.sites s, (select day from public.site_page_views limit 1) v, generate_series(1, 1998) g
+where s.id = (select live from r_sites);
+select nx_rep.as_service();
+do $$
+begin
+  if public.site_count_view((select live from r_sites), '/brand-new', '', '', '') then raise exception 'FAIL: new row added past the cap'; end if;
+  if not public.site_count_view((select live from r_sites), '/', '', '', '') then raise exception 'FAIL: known page stopped counting'; end if;
+end $$;
+reset role;
+select nx_rep.expect((select count(*) = 2000 from public.site_page_views), 'Page view rows are capped per site and day');
+
 select 'ALL REPORTING CHECKS PASSED' as result;
 rollback;

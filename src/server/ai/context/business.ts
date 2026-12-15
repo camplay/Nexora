@@ -16,7 +16,7 @@ export type BusinessFacts = { text: string; name: string; timezone: string; phon
 export async function businessFacts(db: SupabaseClient, tenantId: string): Promise<BusinessFacts> {
   const [{ data: t }, { data: p }, { data: services }, { data: rules }] = await Promise.all([
     db.from("tenants").select("name, industry, timezone").eq("id", tenantId).maybeSingle(),
-    db.from("business_profiles").select("phone, email, website_url, city, region, service_area").eq("tenant_id", tenantId).maybeSingle(),
+    db.from("business_profiles").select("phone, email, website_url, city, region, service_area, ai_notes").eq("tenant_id", tenantId).maybeSingle(),
     db.from("services").select("name, description, duration_min, price_cents, is_bookable").eq("tenant_id", tenantId).order("position").limit(30),
     db.from("availability_rules").select("weekday, start_time, end_time").eq("tenant_id", tenantId).order("weekday").order("start_time"),
   ]);
@@ -39,6 +39,9 @@ export async function businessFacts(db: SupabaseClient, tenantId: string): Promi
       lines.push(`- ${s.name} (${s.duration_min} min${price}${s.is_bookable ? "" : ", not bookable online"})${s.description ? `: ${String(s.description).slice(0, 200)}` : ""}`);
     }
   }
+  // The owner's own instructions for AI (Settings > Customize). Business-written, so they are
+  // guidance, but kept inside the business block and defused like everything else here.
+  if (p?.ai_notes) lines.push(`Owner's notes for AI: ${String(p.ai_notes).slice(0, 2000)}`);
   return { text: defuse(lines.join("\n")), name, timezone, phone: p?.phone ? normalizePhone(String(p.phone)) : null };
 }
 

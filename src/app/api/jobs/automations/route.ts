@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { serverEnv } from "@/env";
+import { cronAuthorized } from "@/server/jobs/cron-auth";
 import { isAutomationJobSecret, runDueAutomations } from "@/server/jobs/automations";
 
 /**
@@ -15,8 +15,7 @@ async function authorized(request: NextRequest) {
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) return false;
-  const cron = serverEnv().CRON_SECRET;
-  if (cron && token === cron) return true;
+  if (cronAuthorized(header)) return true;
   return isAutomationJobSecret(token);
 }
 

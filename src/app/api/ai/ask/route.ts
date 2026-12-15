@@ -44,7 +44,8 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     unstable_rethrow(e);
     if (!(e instanceof AiError)) console.error("ask nexora failed", e);
-    const message = e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.";
+    // AI errors carry plain messages written for people; anything else stays in the logs.
+    const message = e instanceof AiError && e.message ? e.message : "Something went wrong. Please try again.";
     return NextResponse.json({ error: message }, { status: e instanceof AiError ? 409 : 500 });
   }
 }

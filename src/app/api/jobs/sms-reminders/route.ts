@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { serverEnv } from "@/env";
+import { cronAuthorized } from "@/server/jobs/cron-auth";
 import { sendDueReminders } from "@/server/jobs/sms-reminders";
 
 /**
@@ -7,8 +7,7 @@ import { sendDueReminders } from "@/server/jobs/sms-reminders";
  * <CRON_SECRET>". Anything else is refused, and nothing runs until CRON_SECRET is set.
  */
 export async function GET(request: NextRequest) {
-  const secret = serverEnv().CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {

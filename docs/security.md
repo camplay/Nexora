@@ -41,3 +41,12 @@ Every business is a **tenant**. Isolation is enforced twice, so a bug in one lay
 ## Tests
 
 `supabase/tests/tenant_isolation.sql` creates two businesses and checks, among other things, that owner B cannot read, change, invite into, re-role, suspend, impersonate or audit business A, that staff cannot manage the team, that a suspended business is read-only, and that anonymous visitors can read nothing. It runs in a transaction and rolls back, so it is safe against any database.
+
+## Review, 2026-12-15 (Command Center milestone 5)
+
+- Webhooks: Twilio inbound and status callbacks verify `X-Twilio-Signature` in constant time before reading anything.
+- Jobs: every `/api/jobs/*` route needs `Bearer <CRON_SECRET>` (or, for automations, the database's own job secret). The comparison is now constant time (`src/server/jobs/cron-auth.ts`).
+- Public endpoints: the website form and online booking keep their per-sender limits in SQL; booking slots are read-only and capped at 14 days. The page-view beacon now stops adding new rows past 2,000 per site and day, so made-up paths can't fill the table.
+- Ask Nexora returns only messages written for people (AI errors); anything unexpected is logged, not shown.
+- Custom fields: admins define them (RLS); values are written only through the record's own update policy (staff and up) and checked for shape and size in SQL. AI sees them wrapped as data.
+- Still open: no load test yet; leaked-password protection needs Supabase Pro.

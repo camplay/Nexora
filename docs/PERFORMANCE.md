@@ -119,6 +119,11 @@ Measured the same way after Milestone 2.
 - **Database:** "Needs a look" is six parallel capped reads plus one round of follow-up lookups for the customers involved, in its own Suspense boundary (it shows nothing until ready, so it never delays the page). The top bar status adds one balance read.
 - **AI cost:** the morning briefing is one fast-model request a day (about 1 credit) for businesses that turn it on. Signals cost nothing.
 
+## Milestone 5 (starter setups, custom fields)
+
+- **Contact page 299 → 300 KB** (the custom field editor, its own small client module), right at the 300 KB dashboard budget. Settings 260 KB, the new Customize tab 260 KB, everything else unchanged.
+- **Database:** the contact page adds one read for field definitions and, only when the business has fields, one for the values of the customer and their leads. The starter setup preview is four small reads.
+
 ## Known opportunities (next milestones)
 
 - zod is still in most dashboard screens (31 KB gz) because client forms validate with the shared schemas. Worth it for forms; split constants out of `src/lib/*.ts` where a component only needs labels.

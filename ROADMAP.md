@@ -62,8 +62,11 @@ Acceptance: typecheck, lint, unit, SQL and build pass; no route's JS grows; Over
 
 ## Milestone 5: industry templates, integrations, subscription readiness, hardening
 
-- [ ] Industry profiles: terminology, default stages, services, appointment types, automations, AI instructions
-- [ ] Custom fields on contacts and leads
+- [x] Industry starter setups (Settings > Customize): services, automations (added switched off), suggested fields and notes for AI per trade; adds only what's missing
+- [x] Notes for AI: the owner's own instructions, read with the business facts in every AI request
+- [x] Custom fields on contacts and leads (admins define, staff fill in; shown to AI as data)
+- [x] Rate-limit and webhook review: cron secrets compared in constant time, Ask Nexora no longer returns internal error text, website page-view rows capped per site and day
+- [ ] Industry terminology (e.g. "client" vs "customer") and per-trade pipeline stages: not done; every current industry is a home service and the default stages fit
 - [ ] Google Business Profile / Search Console (needs a Google Cloud app)
 - [ ] Stripe plans and credit packs (needs the LLC)
-- [ ] Rate-limit and webhook review, load test, Supabase Pro items (leaked-password protection)
+- [ ] Load test and Supabase Pro items (leaked-password protection)
