@@ -120,7 +120,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
                 </div>
                 <div className="grid gap-2">
                   <p className="text-label font-semibold">Value won</p>
-                  <DayColumns data={trends.by_day.map((d) => ({ day: d.day, value: d.won_cents }))} label="Value won" format={money} />
+                  <DayColumns data={trends.by_day.map((d) => ({ day: d.day, value: d.won_cents }))} label="Value won" unit="money" />
                 </div>
                 <div className="grid gap-2">
                   <p className="text-label font-semibold">Website enquiries</p>

@@ -36,9 +36,10 @@ export function parsePeriod(value: string | undefined): EconomicsPeriod {
 }
 
 export async function getAiEconomics(days: EconomicsPeriod): Promise<AiEconomics> {
+  // Read cookies (request data) before the clock, so Next renders this at request time.
+  const supabase = await createUserClient();
   const to = new Date();
   const from = new Date(to.getTime() - days * 86_400_000);
-  const supabase = await createUserClient();
   const { data, error } = await supabase.rpc("admin_ai_economics", { p_from: from.toISOString(), p_to: to.toISOString() });
   if (error) throw new Error(friendlyDbError(error.message));
   return data as AiEconomics;
