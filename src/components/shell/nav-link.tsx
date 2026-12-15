@@ -39,14 +39,14 @@ export function SidebarNavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group/nav relative flex h-9 items-center gap-3 rounded-md px-2.5 text-label font-medium text-sidebar-foreground outline-none transition-colors",
-        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
-        active && "bg-sidebar-accent text-sidebar-accent-foreground",
+        "group/nav relative flex h-10 items-center gap-3 rounded-xl px-2.5 text-label font-medium text-sidebar-foreground/90 outline-none transition-all duration-150",
+        "hover:bg-sidebar-accent/80 hover:text-sidebar-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
+        active && "bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--highlight)_18%,transparent)]",
         iconOnly && "w-9 justify-center px-0",
       )}
     >
       {active && (
-        <span aria-hidden className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-highlight" />
+        <span aria-hidden className="absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-highlight shadow-[0_0_12px_color-mix(in_oklab,var(--highlight)_55%,transparent)]" />
       )}
       <Icon
         className={cn(

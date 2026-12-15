@@ -11,7 +11,7 @@ import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/
 import { adminSetAccountAction, saveChoicesAction, sendTextAction } from "./actions";
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-card px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25";
+  "h-10 w-full rounded-xl border border-input bg-card px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25";
 
 /** Rough segment count, like the database's, so people see when a text gets long. */
 function segments(text: string) {

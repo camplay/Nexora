@@ -18,7 +18,7 @@ import { listContacts, listTags } from "@/server/services/crm";
 export const metadata: Metadata = { title: "Contacts" };
 
 const selectClass =
-  "h-9 w-auto rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
+  "h-10 w-auto rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
 
 export default async function ContactsPage({ params, searchParams }: PageProps<"/app/[tenant]/contacts">) {
   const { tenant: slug } = await params;

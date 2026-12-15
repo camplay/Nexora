@@ -29,7 +29,7 @@ import {
 } from "./actions";
 
 export const selectClass =
-  "h-9 w-full rounded-md border border-input bg-card px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:opacity-60";
+  "h-10 w-full rounded-xl border border-input bg-card px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:opacity-60";
 
 type Action = (s: ActionState, f: FormData) => Promise<ActionState>;
 

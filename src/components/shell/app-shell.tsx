@@ -72,7 +72,7 @@ function ShellFrame({ nav, footerNav, mobileTabs, workspace, user, demo, childre
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-(--ease-standard) md:block",
+          "fixed inset-y-0 left-0 z-40 hidden border-r border-sidebar-border/90 bg-sidebar shadow-[8px_0_32px_-28px_rgba(8,15,27,0.45)] transition-[width] duration-200 ease-(--ease-standard) md:block",
           iconOnly ? "w-16" : "w-64",
         )}
       >

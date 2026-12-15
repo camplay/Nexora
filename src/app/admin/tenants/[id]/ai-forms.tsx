@@ -7,7 +7,7 @@ import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/
 import { adjustAiCreditsAction, setAiDisabledAction, startAiPeriodAction } from "../../actions";
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
+  "h-10 w-full rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
 
 export function AiPeriodForm({ tenantId, plans, current }: { tenantId: string; plans: { key: string; name: string; credits: string }[]; current: string | null }) {
   const [state, action] = useActionState<ActionState, FormData>(startAiPeriodAction, {});

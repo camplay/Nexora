@@ -10,7 +10,7 @@ import { INDUSTRIES } from "@/lib/options";
 import { addFieldAction, applyStarterAction, deleteFieldAction, saveAiNotesAction, setIndustryAction } from "./actions";
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
+  "h-10 w-full rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60";
 
 export function IndustryForm({ slug, industry }: { slug: string; industry: string | null }) {
   const [state, action] = useActionState<ActionState, FormData>(setIndustryAction, {});
