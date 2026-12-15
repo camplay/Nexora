@@ -254,6 +254,36 @@ export async function unpublishSiteAction(_: ActionState, form: FormData): Promi
   }
 }
 
+export async function deleteSiteAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target: string;
+  let released: string[] = [];
+  try {
+    const { ctx, site } = await siteContext(form);
+    if (ctx.role !== "owner" && !ctx.profile.is_platform_admin) throw new ForbiddenError("Only the business owner can delete a website.");
+    const confirmName = String(form.get("confirmName") ?? "");
+    if (confirmName.trim().toLowerCase() !== site.name.trim().toLowerCase()) {
+      return { error: "Type the website's name exactly to confirm.", fieldErrors: { confirmName: `Type ${site.name} to confirm.` } };
+    }
+    released = await sites.deleteSite(site, confirmName);
+    if (ctx.impersonationId) await recordAuditEvent({ tenantId: ctx.tenant.id, action: "site.deleted", targetType: "site", targetId: site.id, impersonationId: ctx.impersonationId });
+    target = base(ctx);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  // The site is gone either way; a domain Vercel won't release only needs removing there by hand.
+  // Without the Vercel token nothing is released automatically, so list them all.
+  const stuck: string[] = vercel.vercelDomainsConfigured() ? [] : [...released];
+  for (const host of vercel.vercelDomainsConfigured() ? released : []) {
+    try {
+      await vercel.disconnectDomain(host);
+    } catch {
+      stuck.push(host);
+    }
+  }
+  revalidatePath(target);
+  redirect(stuck.length ? `${target}?deleted=1&stuck=${encodeURIComponent(stuck.join(","))}` : `${target}?deleted=1`);
+}
+
 export async function restoreVersionAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
     const { ctx, site } = await siteContext(form);

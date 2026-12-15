@@ -20,8 +20,10 @@ export const metadata: Metadata = { title: "Websites" };
 // "Build my site with AI" is a Server Action on this page and can take a couple of minutes.
 export const maxDuration = 300;
 
-export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/websites">) {
-  const { tenant: slug } = await params;
+export default async function WebsitesPage({ params, searchParams }: PageProps<"/app/[tenant]/websites">) {
+  const [{ tenant: slug }, sp] = await Promise.all([params, searchParams]);
+  const deleted = sp.deleted === "1";
+  const stuck = typeof sp.stuck === "string" ? sp.stuck.split(",").filter(Boolean) : [];
   const ws = await getWorkspaceContext(slug);
   const ctx = ws?.tenant;
   if (!ctx) {
@@ -44,6 +46,12 @@ export default async function WebsitesPage({ params }: PageProps<"/app/[tenant]/
         actions={roleAtLeast(ctx.role, "admin") ? <Button asChild variant="outline"><Link href={`/app/${slug}/websites/media`}><ImageIcon className="size-4" aria-hidden /> Image library</Link></Button> : undefined}
       />
       <div className="grid gap-6">
+        {deleted && (
+          <p role="status" className="rounded-lg border bg-card p-4 text-body">
+            Website deleted.
+            {stuck.length > 0 && ` ${stuck.join(", ")} ${stuck.length === 1 ? "is" : "are"} still listed in Vercel; remove ${stuck.length === 1 ? "it" : "them"} there under Project Settings, Domains.`}
+          </p>
+        )}
         {sites.length === 0 && !editable && (
           <EmptyState icon={Globe} title="No website yet" description="An owner or admin can create your website here." />
         )}

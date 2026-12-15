@@ -15,7 +15,7 @@ import { parseSettings } from "@/site-engine/settings";
 import { FONT_CHOICES, parseTheme } from "@/site-engine/theme";
 import { siteReadiness } from "@/site-engine/readiness";
 import { ReadinessCard } from "../readiness-card";
-import { AddDomainForm, AddPageForm, CustomDesignForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
+import { AddDomainForm, AddPageForm, CustomDesignForm, DeleteSiteForm, DomainActions, PageRowActions, PublishControls, SiteEditingControl, SiteSettingsForm } from "../forms";
 import { liveUrl, previewUrl, SITE_STATUS } from "../urls";
 
 export const metadata: Metadata = { title: "Website" };
@@ -197,6 +197,16 @@ export default async function SitePage({ params }: PageProps<"/app/[tenant]/webs
             {ctx.profile.is_platform_admin && ctx.canWrite && <AddDomainForm slug={slug} siteId={site.id} />}
           </CardContent>
         </Card>
+
+        {(ctx.role === "owner" || ctx.profile.is_platform_admin) && ctx.canWrite && (
+          <Card id="delete" className="scroll-mt-20 border-destructive/40">
+            <CardHeader>
+              <CardTitle>Delete website</CardTitle>
+              <CardDescription>Only the business owner can do this.</CardDescription>
+            </CardHeader>
+            <CardContent><DeleteSiteForm slug={slug} siteId={site.id} name={site.name} domains={domains.map((d) => d.hostname)} /></CardContent>
+          </Card>
+        )}
       </div>
     </PageContainer>
   );

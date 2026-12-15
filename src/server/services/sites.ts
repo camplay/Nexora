@@ -306,3 +306,20 @@ export async function setPrimaryDomain(site: { id: string; slug: string }, domai
   fail(error);
   await revalidateSite(site);
 }
+
+/**
+ * Deletes a website for good (owners and platform admins; the database checks the role and
+ * the typed name). Returns the hostnames that were connected, so the caller can release them
+ * in Vercel. Cached public pages are dropped straight away.
+ */
+export async function deleteSite(site: { id: string; slug: string }, confirmName: string) {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.rpc("delete_site", { p_site: site.id, p_confirm: confirmName });
+  if (error?.message.includes("confirmation")) throw new Error("Type the website's name exactly to confirm.");
+  fail(error);
+  const result = data as { slug: string; hostnames: string[] };
+  const sd = sitesDomain();
+  revalidateTag(siteTag(site.id), { expire: 0 });
+  for (const k of [result.slug, ...result.hostnames, ...(sd ? [`${result.slug}.${sd}`] : [])]) revalidateTag(siteKeyTag(k), { expire: 0 });
+  return result.hostnames;
+}
