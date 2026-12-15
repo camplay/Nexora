@@ -26,6 +26,7 @@ import {
   setPrimaryDomainAction,
   unpublishSiteAction,
   setSiteEditingAction,
+  saveCustomDesignAction,
 } from "./actions";
 
 export const selectClass =
@@ -422,6 +423,67 @@ export function SiteEditingControl({ slug, siteId, editing }: { slug: string; si
           pendingText="Saving…"
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Nexora staff only: put a complete hand-built HTML page on one of the site's pages in
+ * place of its blocks (for example a business's existing design), or take it off again.
+ */
+export function CustomDesignForm({
+  slug, siteId, pages,
+}: {
+  slug: string;
+  siteId: string;
+  pages: { id: string; title: string; path: string; custom: boolean }[];
+}) {
+  const [state, action] = useActionState<ActionState, FormData>(saveCustomDesignAction, {});
+  const fe = state.fieldErrors ?? {};
+  const [pageId, setPageId] = useState(pages.find((p) => p.path === "")?.id ?? pages[0]?.id ?? "");
+  const current = pages.find((p) => p.id === pageId);
+  return (
+    <div className="grid gap-4">
+      <form action={action} className="grid gap-4" noValidate>
+        <Hidden values={{ slug, siteId }} />
+        <Field label="Page" htmlFor="custom-page" error={fe.pageId}>
+          <select
+            id="custom-page"
+            name="pageId"
+            value={pageId}
+            onChange={(e) => setPageId(e.target.value)}
+            className="h-10 w-full rounded-xl border border-input bg-background px-3 text-body sm:max-w-sm"
+          >
+            {pages.map((p) => (
+              <option key={p.id} value={p.id}>{p.title} (/{p.path}){p.custom ? " · custom design" : ""}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="HTML file" htmlFor="custom-file" error={fe.file} hint="A complete page (.html), with its styles and scripts inside.">
+          <Input id="custom-file" name="file" type="file" accept=".html,.htm,text/html" />
+        </Field>
+        <Field label="Or paste the HTML" htmlFor="custom-html" error={fe.html}>
+          <Textarea id="custom-html" name="html" rows={6} className="font-mono text-caption" placeholder="<!DOCTYPE html>…" />
+        </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <SubmitButton pendingText="Saving…">{current?.custom ? "Replace custom design" : "Use this design"}</SubmitButton>
+          {current?.custom && (
+            <a href={`/preview-doc/${current.id}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-xl border px-4 text-label font-medium hover:bg-accent">
+              Preview custom design
+            </a>
+          )}
+        </div>
+        <FormMessage state={state} />
+      </form>
+      {current?.custom && (
+        <ActionButton
+          action={saveCustomDesignAction}
+          values={{ slug, siteId, pageId: current.id, remove: "true" }}
+          label="Remove custom design from this page"
+          pendingText="Removing…"
+          confirm={`Remove the custom design from "${current.title}"? After you publish, the page shows its blocks again.`}
+        />
+      )}
     </div>
   );
 }

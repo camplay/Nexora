@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { customPathsFor, isReservedSitePath, lookupKey } from "@/site-engine/custom-routing";
 
 /**
  * Runs before every matched request:
@@ -17,8 +18,19 @@ export async function proxy(request: NextRequest) {
   if (p === "/api/site-form" || p === "/api/site-view" || p === "/api/booking" || p.startsWith("/api/booking/")) return NextResponse.next();
   if (host && !isPlatformHost(host)) {
     const url = request.nextUrl.clone();
-    url.pathname = `/sites/${host}${request.nextUrl.pathname === "/" ? "" : request.nextUrl.pathname}`;
+    const custom = await customDocPath(host, p);
+    url.pathname = custom ?? `/sites/${host}${p === "/" ? "" : p}`;
     return NextResponse.rewrite(url);
+  }
+  // Platform-host previews of a site (/sites/<slug>/...) also serve custom designs as is.
+  const siteMatch = /^\/sites\/([^/]+)(\/.*)?$/.exec(p);
+  if (siteMatch) {
+    const custom = await customDocPath(decodeURIComponent(siteMatch[1]), siteMatch[2] ?? "/");
+    if (custom) {
+      const url = request.nextUrl.clone();
+      url.pathname = custom;
+      return NextResponse.rewrite(url);
+    }
   }
 
   let response = NextResponse.next({ request });
@@ -40,13 +52,25 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
   const isDemo = path.startsWith("/app/ridgeline") && process.env.VERCEL_ENV !== "production";
-  if (!data.user && !isDemo && (path.startsWith("/admin") || path.startsWith("/app/") || path.startsWith("/preview/") || path.startsWith("/editor-frame/"))) {
+  if (!data.user && !isDemo && (path.startsWith("/admin") || path.startsWith("/app/") || path.startsWith("/preview/") || path.startsWith("/preview-doc/") || path.startsWith("/editor-frame/"))) {
     const signIn = request.nextUrl.clone();
     signIn.pathname = "/sign-in";
     signIn.search = `?next=${encodeURIComponent(path)}`;
     return NextResponse.redirect(signIn);
   }
   return response;
+}
+
+/**
+ * When this page of the site is a custom design (a whole HTML document), the internal path
+ * of the route that serves it as is; otherwise null and the block renderer handles it.
+ */
+async function customDocPath(siteKey: string, pathname: string) {
+  const path = pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (isReservedSitePath(path) || path.startsWith("_next/") || path.startsWith("api/")) return null;
+  const paths = await customPathsFor(lookupKey(siteKey));
+  if (!paths.includes(path)) return null;
+  return `/site-doc/${encodeURIComponent(siteKey.toLowerCase())}${path ? `/${path}` : ""}`;
 }
 
 /** Hosts that serve the Nexora app (dashboard, admin, marketing) rather than a client site. */
