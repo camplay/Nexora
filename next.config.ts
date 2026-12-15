@@ -19,7 +19,7 @@ const frameHeaders = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'" },
 ];
-const appPaths = ["/admin", "/admin/:path*", "/app/:path*", "/sign-in", "/invite/:path*", "/preview/:path*", "/auth/:path*", "/continue", "/no-access", "/mfa"];
+const appPaths = ["/admin", "/admin/:path*", "/app/:path*", "/sign-in", "/invite/:path*", "/preview/:path*", "/preview-doc/:path*", "/auth/:path*", "/continue", "/no-access", "/mfa"];
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   // many crawlers and link-preview tools that don't run JavaScript, and SEO audits check <head>.
   htmlLimitedBots: /.*/,
   partialPrefetching: true,
+  // Custom-design uploads (whole HTML pages, up to 2 MB) go through a server action.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [{ source: "/:path*", headers: baseHeaders }, ...appPaths.map((source) => ({ source, headers: appHeaders })), { source: "/editor-frame/:path*", headers: frameHeaders }];
   },

@@ -108,3 +108,11 @@ export async function loadPublicPage(site: RenderSite, path: string): Promise<Re
   return contentToPage(path, row.content);
 }
 
+
+/** The published custom design (a full HTML document) for a page, or null when it uses blocks. */
+export async function loadPublicCustomHtml(site: RenderSite, path: string): Promise<string | null> {
+  if (!site.pages.some((p) => p.path === path)) return null;
+  const row = await fetchPublicPage(site.id, path);
+  const html = row?.content?.customHtml;
+  return typeof html === "string" && html.length > 0 ? html : null;
+}
