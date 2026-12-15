@@ -6,7 +6,7 @@ import { ROLE_LABELS, type MemberRole } from "@/server/auth/roles";
 import { getBusinessProfile, getTenantById, listAuditLog, listMembers, listPendingInvitations } from "@/server/services/tenants";
 import { AuditTable } from "../../audit-table";
 import { TenantStatusBadge, formatDateTime } from "../../status";
-import { EditTenantForm, ImpersonateForm, InviteForm, StatusForm } from "./forms";
+import { DeleteTenantForm, EditTenantForm, ImpersonateForm, InviteForm, StatusForm } from "./forms";
 import { AiAdjustForm, AiPeriodForm, AiSwitchForm } from "./ai-forms";
 import { formatCredits } from "@/server/ai/credits";
 import { getTenantAiAdmin } from "@/server/services/ai-admin";
@@ -169,6 +169,13 @@ export default async function TenantDetailPage({ params, searchParams }: {
               {tenant.status_reason && <CardDescription>Reason on file: {tenant.status_reason}</CardDescription>}
             </CardHeader>
             <CardContent><StatusForm tenant={tenant} /></CardContent>
+          </Card>
+          <Card className="border-destructive/40">
+            <CardHeader>
+              <CardTitle>Delete business</CardTitle>
+              <CardDescription>Removes the business from Nexora for good.</CardDescription>
+            </CardHeader>
+            <CardContent><DeleteTenantForm tenant={tenant} /></CardContent>
           </Card>
         </div>
       </div>

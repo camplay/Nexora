@@ -10,8 +10,8 @@ import { TenantStatusBadge, formatDateTime } from "../status";
 
 export const metadata = { title: "Businesses" };
 
-export default async function TenantsPage() {
-  const tenants = await listTenants();
+export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ deleted?: string; leftover?: string }> }) {
+  const [tenants, sp] = await Promise.all([listTenants(), searchParams]);
   const newButton = (
     <Button asChild>
       <Link href="/admin/tenants/new"><Plus /> New business</Link>
@@ -20,6 +20,11 @@ export default async function TenantsPage() {
   return (
     <PageContainer>
       <PageHeader title="Businesses" description="Every business account on Nexora." actions={newButton} />
+      {sp.deleted && (
+        <p role="status" className="mb-6 rounded-md border bg-card px-4 py-3 text-label">
+          {sp.deleted} was deleted.{sp.leftover ? ` Still to remove by hand: ${sp.leftover}.` : ""}
+        </p>
+      )}
       {tenants.length === 0 ? (
         <EmptyState icon={Building2} title="No businesses yet" description="Create the first business account to get started." action={newButton} />
       ) : (

@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormMessage, SubmitButton, type ActionState } from "@/components/forms/form-bits";
 import { INDUSTRIES, US_TIMEZONES } from "@/lib/options";
-import { inviteMemberAction, setTenantStatusAction, startImpersonationAction, updateTenantAction } from "../../actions";
+import { deleteTenantAction, inviteMemberAction, setTenantStatusAction, startImpersonationAction, updateTenantAction } from "../../actions";
 
 const selectClass =
   "h-10 w-full rounded-xl border border-input bg-background px-3 text-body shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
@@ -136,6 +136,30 @@ export function ImpersonateForm({ tenant }: { tenant: Tenant }) {
       </Field>
       <FormMessage state={state} />
       <div><SubmitButton variant="outline" pendingText="Opening…">Open {tenant.name}&apos;s dashboard</SubmitButton></div>
+    </form>
+  );
+}
+
+/** Deletes the business for good after its address is typed. */
+export function DeleteTenantForm({ tenant }: { tenant: { id: string; name: string; slug: string } }) {
+  const [state, action] = useActionState<ActionState, FormData>(deleteTenantAction, {});
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim().toLowerCase() === tenant.slug;
+  return (
+    <form action={action} className="grid gap-4" noValidate>
+      <input type="hidden" name="tenantId" value={tenant.id} />
+      <p className="text-label">
+        Deletes {tenant.name} and everything in it: websites and domains, contacts, leads, bookings, texts, automations,
+        AI credits and history, and uploaded images. Team members keep their Nexora sign-in but lose access. This can&apos;t be undone.
+        To pause a business instead, suspend it.
+      </p>
+      <Field label={`Type ${tenant.slug} to confirm`} htmlFor="confirmSlug" error={state.fieldErrors?.confirmSlug}>
+        <Input id="confirmSlug" name="confirmSlug" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </Field>
+      <FormMessage state={state} />
+      <div>
+        <SubmitButton variant="destructive" pendingText="Deleting…" disabled={!matches}>Delete business</SubmitButton>
+      </div>
     </form>
   );
 }
