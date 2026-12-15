@@ -11,6 +11,7 @@ import { NOTIFICATION_KINDS, NOTIFICATION_LABELS } from "@/lib/notifications";
 import { getMutedKinds } from "@/server/services/notifications";
 import { formatCredits } from "@/server/ai/credits";
 import { getAiBalance } from "@/server/ai/wallet";
+import { SettingsTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -39,6 +40,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ tenan
   return (
     <PageContainer>
       <PageHeader title="Settings" description="Business details, your team and your notifications. Billing and integrations arrive in later phases." />
+      <SettingsTabs slug={slug} current="general" />
       <div className="grid gap-6">
         <Card>
           <CardHeader>

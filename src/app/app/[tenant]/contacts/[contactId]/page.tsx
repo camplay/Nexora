@@ -12,6 +12,8 @@ import { dueState, formatDateTime, formatDay, formatMoney, formatPhone, SOURCE_L
 import { getWorkspaceContext } from "@/lib/workspace";
 import { parseTimelineCursor, parseTimelineFilter } from "@/lib/timeline";
 import { roleAtLeast } from "@/server/auth/roles";
+import { getContactFields } from "@/server/services/customize";
+import { FieldValuesForm } from "@/components/crm/field-values-form";
 import * as crm from "@/server/services/crm";
 import * as booking from "@/server/services/booking";
 import { aiConfigured } from "@/server/services/ai";
@@ -53,7 +55,7 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
   const canEdit = roleAtLeast(ctx.role, "staff") && ctx.canWrite;
   const isAdmin = roleAtLeast(ctx.role, "admin") && ctx.canWrite;
   const tasksPromise = crm.listTasks(ctx.tenant.id, { contactId: contact.id });
-  const [leads, formMessages, tasks, timeline, pipeline, members, appointments] = await Promise.all([
+  const [leads, formMessages, tasks, timeline, pipeline, members, appointments, custom] = await Promise.all([
     crm.listContactLeads(ctx.tenant.id, contact.id),
     crm.listActivities(ctx.tenant.id, contact.id, { types: ["form"] }),
     tasksPromise,
@@ -61,6 +63,7 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
     crm.getDefaultPipeline(ctx.tenant.id),
     canEdit ? crm.listMembers(ctx.tenant.id) : Promise.resolve([]),
     booking.listContactAppointments(ctx.tenant.id, contactId),
+    getContactFields(ctx.tenant.id, contactId),
   ]);
   const stages = pipeline?.stages ?? [];
   const stageById = new Map(stages.map((s) => [s.id, s]));
@@ -129,6 +132,11 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
                         {l.closed_at && <div><dt className="text-caption text-muted-foreground">Closed</dt><dd>{formatDay(l.closed_at, tz, now)}</dd></div>}
                         {l.source_page && <div className="col-span-full"><dt className="text-caption text-muted-foreground">From page</dt><dd className="break-all">{l.source_page}</dd></div>}
                       </dl>
+                      {custom.leadFields.length > 0 && (
+                        <div className="mb-4">
+                          <FieldValuesForm slug={slug} entity="lead" id={l.id} fields={custom.leadFields} values={custom.leadValues.get(l.id) ?? {}} editable={canEdit} />
+                        </div>
+                      )}
                       {canEdit && <LeadEditForm slug={slug} lead={l} stages={stages} members={members} canDelete={isAdmin} />}
                     </div>
                   </details>
@@ -172,6 +180,17 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
           <Suspense fallback={null}>
             <InlineActions ctx={ctx} contactId={contact.id} />
           </Suspense>
+          {custom.contactFields.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Details</CardTitle>
+                <CardDescription>Your own fields for this customer.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FieldValuesForm slug={slug} entity="contact" id={contact.id} fields={custom.contactFields} values={custom.contactValues} editable={canEdit} />
+              </CardContent>
+            </Card>
+          )}
           {canEdit && aiConfigured() && (
             <Card>
               <CardHeader>

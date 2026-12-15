@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanSearch, formatPhone } from "@/lib/crm";
 import { when } from "./business";
 import { untrusted } from "./untrusted";
+import { valueLines, type CustomField, type CustomValues } from "@/lib/custom-fields";
 
 /**
  * Business records for prompts. Each retriever selects only the fields a feature needs (never
@@ -130,9 +131,9 @@ export async function businessSnapshot(
 /** One customer with their leads, timeline and appointments (for "next step"). */
 export async function customerDossier(db: SupabaseClient, tenantId: string, contactId: string, timezone: string) {
   const known = newKnown();
-  const [{ data: c }, { data: leads }, { data: acts }, { data: appts }, { data: tasks }, { data: stages }] = await Promise.all([
-    db.from("contacts").select("id, name, email, phone, address, source, tags, created_at").eq("tenant_id", tenantId).eq("id", contactId).maybeSingle(),
-    db.from("leads").select("id, title, service, value_cents, stage_id, created_at, closed_at").eq("tenant_id", tenantId).eq("contact_id", contactId)
+  const [{ data: c }, { data: leads }, { data: acts }, { data: appts }, { data: tasks }, { data: stages }, { data: fieldDefs }] = await Promise.all([
+    db.from("contacts").select("id, name, email, phone, address, source, tags, created_at, custom").eq("tenant_id", tenantId).eq("id", contactId).maybeSingle(),
+    db.from("leads").select("id, title, service, value_cents, stage_id, created_at, closed_at, custom").eq("tenant_id", tenantId).eq("contact_id", contactId)
       .order("created_at", { ascending: false }).limit(10),
     db.from("activities").select("type, body, meta, created_at").eq("tenant_id", tenantId).eq("contact_id", contactId)
       .order("created_at", { ascending: false }).limit(30),
@@ -140,12 +141,19 @@ export async function customerDossier(db: SupabaseClient, tenantId: string, cont
       .order("starts_at", { ascending: false }).limit(10),
     db.from("tasks").select("id, title, due_at, done_at").eq("tenant_id", tenantId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(10),
     db.from("pipeline_stages").select("id, name, kind, position, pipeline_id").eq("tenant_id", tenantId).order("position"),
+    db.from("custom_fields").select("id, entity, label, kind, options, position").eq("tenant_id", tenantId).order("position"),
   ]);
   if (!c) return null;
+  const defs = (fieldDefs ?? []) as CustomField[];
+  // The business's own fields; typed by staff, but shown as data all the same.
+  const fieldText = (entity: "contact" | "lead", values: unknown) => {
+    const out = valueLines(defs.filter((f) => f.entity === entity), values as CustomValues);
+    return out.length ? untrusted("custom_fields", out.join("; ")) : "";
+  };
   const stageName = new Map((stages ?? []).map((s) => [s.id as string, `${s.name} (${s.kind})`]));
   const lines: string[] = [];
-  lines.push(`## Customer ${ref(known, "contact", c.id as string, String(c.name))}\nName: ${name(c.name)}\nPhone: ${c.phone ? formatPhone(c.phone as string) : "none"}\nEmail: ${c.email ? untrusted("customer_email", c.email as string) : "none"}\nAddress: ${c.address ? untrusted("customer_address", c.address as string) : "none"}\nSource: ${c.source}; tags: ${(c.tags as string[]).join(", ") || "none"}; added ${when(c.created_at as string, timezone)}`);
-  lines.push(`## Their leads\n${(leads ?? []).map((l) => `- ${ref(known, "lead", l.id as string, String(l.title))} "${l.title}"${l.service ? ` for ${l.service}` : ""}${money(l.value_cents)}; stage ${stageName.get(l.stage_id as string) ?? "?"}; created ${when(l.created_at as string, timezone)}${l.closed_at ? "; closed" : ""}`).join("\n") || "None."}`);
+  lines.push(`## Customer ${ref(known, "contact", c.id as string, String(c.name))}\nName: ${name(c.name)}\nPhone: ${c.phone ? formatPhone(c.phone as string) : "none"}\nEmail: ${c.email ? untrusted("customer_email", c.email as string) : "none"}\nAddress: ${c.address ? untrusted("customer_address", c.address as string) : "none"}\nSource: ${c.source}; tags: ${(c.tags as string[]).join(", ") || "none"}; added ${when(c.created_at as string, timezone)}${fieldText("contact", c.custom) ? `\nDetails: ${fieldText("contact", c.custom)}` : ""}`);
+  lines.push(`## Their leads\n${(leads ?? []).map((l) => `- ${ref(known, "lead", l.id as string, String(l.title))} "${l.title}"${l.service ? ` for ${l.service}` : ""}${money(l.value_cents)}; stage ${stageName.get(l.stage_id as string) ?? "?"}; created ${when(l.created_at as string, timezone)}${l.closed_at ? "; closed" : ""}${fieldText("lead", l.custom) ? `; details: ${fieldText("lead", l.custom)}` : ""}`).join("\n") || "None."}`);
   lines.push(`## Pipeline stages (for moving a lead)\n${(stages ?? []).map((s) => `- [stage:${s.id}] ${s.name} (${s.kind})`).join("\n")}`);
   lines.push(`## Timeline (newest first)\n${(acts ?? []).map((a) => {
     const fromCustomer = a.type === "form" || a.type === "sms";
