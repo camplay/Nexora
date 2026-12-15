@@ -17,6 +17,7 @@ import {
   createPageAction,
   createSiteAction,
   deletePageAction,
+  deleteSiteAction,
   movePageAction,
   publishSiteAction,
   removeDomainAction,
@@ -423,5 +424,29 @@ export function SiteEditingControl({ slug, siteId, editing }: { slug: string; si
         />
       </div>
     </div>
+  );
+}
+
+/** Owners only: delete the whole website after typing its name. */
+export function DeleteSiteForm({ slug, siteId, name, domains }: { slug: string; siteId: string; name: string; domains: string[] }) {
+  const [state, formAction] = useActionState<ActionState, FormData>(deleteSiteAction, {});
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  return (
+    <form action={formAction} className="grid max-w-md gap-4">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="siteId" value={siteId} />
+      <p className="text-body">
+        This takes the site offline and deletes its pages, saved versions{domains.length ? `, and its domain${domains.length === 1 ? "" : "s"} (${domains.join(", ")})` : ""} for good.
+        Website enquiries, contacts, leads and your image library are kept. This can&apos;t be undone.
+      </p>
+      <Field label={`Type ${name} to confirm`} htmlFor="confirmName" error={state.fieldErrors?.confirmName}>
+        <Input id="confirmName" name="confirmName" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <SubmitButton variant="destructive" pendingText="Deleting…" disabled={!matches}>Delete website</SubmitButton>
+        <FormMessage state={state} />
+      </div>
+    </form>
   );
 }
